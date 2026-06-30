@@ -1,0 +1,28 @@
+Processing checkCDB.C(82388,"newcdbtag")...
+message: "successfully changed global tag to newcdbtag"
+Centrality: Centrality, DataBaseException: No valid payload with type Centrality
+Centrality Default: Centrality_default, /cvmfs/sphenix.sdcc.bnl.gov/calibrations/sphnxpro/cdb/Centrality_default/fb/c6/fbc61c197c51da766818718f441d0767_cdb_centrality_66701.root
+Centrality Scale: CentralityScale, DataBaseException: No valid payload with type CentralityScale
+Centrality Scale Default: CentralityScale_default, /cvmfs/sphenix.sdcc.bnl.gov/calibrations/sphnxpro/cdb/CentralityScale_default/b5/45/b545fdba19617fa873fc0bc9edd9feb7_cdb_centrality_scale_v2_66701.root
+Centrality Vertex Scale: CentralityVertexScale, DataBaseException: No valid payload with type CentralityVertexScale
+Centrality Vertex Scale Default: CentralityVertexScale_default, /cvmfs/sphenix.sdcc.bnl.gov/calibrations/sphnxpro/cdb/CentralityVertexScale_default/b0/56/b05626ec4ba67f64eb661f7e63e48d72_cdb_centrality_vertex_scale_66701.root
+EMCal Bad Tower Map: CEMC_BadTowerMap, /cvmfs/sphenix.sdcc.bnl.gov/calibrations/sphnxpro/cdb/CEMC_BadTowerMap/cd/b9/cdb9a1595124e1e433050d424ecac6ca_EMCalHotMap_pro001_2025p012_v001_82388cdb.root
+EMCal Calib: CEMC_calib_ADC_to_ETower, /cvmfs/sphenix.sdcc.bnl.gov/calibrations/sphnxpro/cdb/CEMC_calib_ADC_to_ETower/c5/1e/c51e909496331c0eb5eaaeb60cd5286d_CEMC_ADC_To_ETower_OO_initial_v1.root
+EMCal Calib Default: CEMC_calib_ADC_to_ETower_default, /cvmfs/sphenix.sdcc.bnl.gov/calibrations/sphnxpro/cdb/CEMC_calib_ADC_to_ETower_default/77/e7/77e7be3e9a85d44598aae5c5c044c582_EMCAL_ADC_to_Etower-new_newcdbtag_v008-78218.root
+EMCal Frac Bad Chi2: CEMC_hotTowers_fracBadChi2, /cvmfs/sphenix.sdcc.bnl.gov/calibrations/sphnxpro/cdb/CEMC_hotTowers_fracBadChi2/9e/91/9e9166d00c7c747a8fc1cc385ad890fa_CEMC_hotTowers_fracBadChi2_pro001_2025p012_v001_82388.root
+EMCal Mean Time: CEMC_meanTime, /cvmfs/sphenix.sdcc.bnl.gov/calibrations/sphnxpro/cdb/CEMC_meanTime/14/d8/14d8cdb641e8f8dce42691d081c11f0a_CEMC_meanTime_pro001_2025p012_v001_82388.root
+HCALIN Bad Tower Map: HCALIN_BadTowerMap, /cvmfs/sphenix.sdcc.bnl.gov/calibrations/sphnxpro/cdb/HCALIN_BadTowerMap/3d/82/3d823c3141c57fb02d94ba3d621a33bd_HCALIN_BadTowerMap_pro001_2025p012_v001_82388cdb.root
+HCALIN Frac Bad Chi2: HCALIN_hotTowers_fracBadChi2, /cvmfs/sphenix.sdcc.bnl.gov/calibrations/sphnxpro/cdb/HCALIN_hotTowers_fracBadChi2/5e/81/5e816e630a2aecc10e37261b66555710_HCALIN_hotTowers_fracBadChi2_pro001_2025p012_v001_82388.root
+HCALIN Mean Time: HCALIN_meanTime, /cvmfs/sphenix.sdcc.bnl.gov/calibrations/sphnxpro/cdb/HCALIN_meanTime/57/14/57148857a69cbfa0fbb97be40c17aedd_HCALIN_meanTime_pro001_2025p012_v001_82388.root
+HCALOUT Bad Tower Map: HCALOUT_BadTowerMap, /cvmfs/sphenix.sdcc.bnl.gov/calibrations/sphnxpro/cdb/HCALOUT_BadTowerMap/9b/7a/9b7aebbc3accea909dd069de68812ed9_HCALOUT_BadTowerMap_pro001_2025p012_v001_82388cdb.root
+HCALOUT Frac Bad Chi2: HCALOUT_hotTowers_fracBadChi2, /cvmfs/sphenix.sdcc.bnl.gov/calibrations/sphnxpro/cdb/HCALOUT_hotTowers_fracBadChi2/2f/92/2f923efd0d1096c651e22692e0f3a984_HCALOUT_hotTowers_fracBadChi2_pro001_2025p012_v001_82388.root
+HCALOUT Mean Time: HCALOUT_meanTime, /cvmfs/sphenix.sdcc.bnl.gov/calibrations/sphnxpro/cdb/HCALOUT_meanTime/2e/0f/2e0faa75df0f43b5654a77f87c411126_HCALOUT_meanTime_pro001_2025p012_v001_82388.root
+IHCal Calib: HCALIN_calib_ADC_to_ETower, /cvmfs/sphenix.sdcc.bnl.gov/calibrations/sphnxpro/cdb/HCALIN_calib_ADC_to_ETower/f7/bf/f7bf6b7019330ab262ab4ef123bdbb0d_cdb_ihcal_temp_cosmic_82388_82390.root
+IHCal Calib Default: HCALIN_calib_ADC_to_ETower_default, /cvmfs/sphenix.sdcc.bnl.gov/calibrations/sphnxpro/cdb/HCALIN_calib_ADC_to_ETower_default/18/2b/182b0c488f11ffe7bfadb644137ab020_ihcal_cdb_tsc_cos_calib_77106.root
+MBD QFIT: MBD_QFIT, /cvmfs/sphenix.sdcc.bnl.gov/calibrations/sphnxpro/cdb/MBD_QFIT/87/5c/875c9e4da9ea3765304de2cd9ba87c47_mbd_qfit-82388.root
+MBD QFIT Default: MBD_QFIT_default, /cvmfs/sphenix.sdcc.bnl.gov/calibrations/sphnxpro/cdb/MBD_QFIT_default/4a/24/4a24c53076aa4697ce1179522373d1fb_mbd_qfit-82440_default.root
+OHCal Calib: HCALOUT_calib_ADC_to_ETower, /cvmfs/sphenix.sdcc.bnl.gov/calibrations/sphnxpro/cdb/HCALOUT_calib_ADC_to_ETower/be/2d/be2dd9e6081f19a42e107abd11b93f3f_cdb_ohcal_tsc_temp_cosmic_82388_82390.root
+OHCal Calib Default: HCALOUT_calib_ADC_to_ETower_default, /cvmfs/sphenix.sdcc.bnl.gov/calibrations/sphnxpro/cdb/HCALOUT_calib_ADC_to_ETower_default/92/92/929235c1ae16d0b802d594a1acf11aa7_ohcal_cdb_tsc_cos_calib_77106.root
+sEPD Bad Tower Map: SEPD_BadTowerMap, DataBaseException: No valid payload with type SEPD_BadTowerMap
+sEPD Calib: SEPD_NMIP_CALIB, /cvmfs/sphenix.sdcc.bnl.gov/calibrations/sphnxpro/cdb/SEPD_NMIP_CALIB/86/6d/866db5abdca24d60cc47f8856c8e97f4_sEPD_CalibConstants_CDB_Run71504_v2.root
+sEPD Event Plane: SEPD_EventPlaneCalib, DataBaseException: No valid payload with type SEPD_EventPlaneCalib
