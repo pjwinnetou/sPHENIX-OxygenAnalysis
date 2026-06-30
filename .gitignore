@@ -1,0 +1,77 @@
+# ===== ROOT data / drawing outputs =====
+*.root
+*.pdf
+*.png
+
+# ===== ROOT ACLiC artifacts =====
+*.so
+*.d
+*.pcm
+*_ACLiC_*
+*_C.so
+*_C.d
+*_C_ACLiC*
+*_cc.so
+*_cc.d
+*_cc_ACLiC*
+*_cpp.so
+*_cpp.d
+*_cpp*.pcm
+
+# ===== Logs (incl. condor) =====
+*.log
+*.out
+*.err
+**/log/
+**/logs/
+
+# ===== Whole excluded directories =====
+old/
+tmp/
+runlogs/
+saved_bkgwin/
+debug_minus1count/
+Bootstrap/
+TTrees/
+Centrality/
+.claude/
+
+# Vendored / build artifacts
+BiasEffect/releases/
+BiasEffect/referencecodes/
+BiasEffect/output*/
+
+# Backup / debug subtrees
+PPG09QA/backup_59/
+Unfolding/old/
+**/Systematics/Debug/
+
+# Compiled binaries (no extension)
+BiasEffect/run_macro
+BiasEffect/run_macro_MB
+BiasEffect/run_macro_UEstudy
+BiasEffect/run_macro_UEstudy_dbg
+BiasEffect/run_macro_highpt
+CrossChecks/unfoldcheck/run_self_closure_miss_fake
+
+# Backup-suffix data files
+*.preLowLumi
+*.run82525_full42M
+*.tmp
+
+# ===== Specific scratch / debug files =====
+Unfolding/tmp_*_dropbin60.cc
+FinalSpectra/tmp_*_dropbin60.cc
+FinalSpectra/ModelComparison/tmp_*_dropbin60.cc
+FinalSpectra/ModelComparison/tmp_sigma_rcp_lastbin.C
+FinalSpectra/debug_*.cc
+FinalSpectra/get_final_spectra_backup_default.cc
+BiasEffect/FinalBias/tmp_check_nev.C
+BiasEffect/UEstudy/draw_rho_vs_pt_dbg.C
+EmfracTimingShift/tmp_diagPerJetTiming.C
+
+# ===== _temp_special low-lumi-study variants =====
+*_temp_special.cpp
+*_temp_special.cc
+*_temp_special.C
+temp_special_*

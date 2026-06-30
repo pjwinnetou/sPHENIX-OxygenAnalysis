@@ -1,0 +1,10 @@
+Executable  = condor_script.sh
+Universe    = vanilla
+Input       = /dev/null
+Arguments       = $(filename1) $(filename2) $(filename3)
+Initialdir    = /sphenix/user/jpark4/Analysis/Oxygen/sPHENIX-OxygenAnalysis/ppAnalysis/Skimmer 
+Output    = $(Initialdir)/log/$(filename1).out
+Error     = $(Initialdir)/log/$(filename1).err
+Log       = /tmp/jpark4/$(filename1).log
+PeriodicHold  = (NumJobStarts>=1 && JobStatus == 1)
+Queue filename1 filename2 filename3 from queue.list

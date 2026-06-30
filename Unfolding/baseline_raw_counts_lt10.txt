@@ -1,0 +1,161 @@
+Occupied response_baseline bins with raw entries < 10
+Binning: reco = [19,24,30,36,43,51,60,70], truth = [11,15,19,24,30,36,43,51,60,70,81]
+
+=== dijet0 ===
+[all]
+reco [19,24), truth [70,81): 6
+reco [60,70), truth [11,15): 1
+reco [60,70), truth [15,19): 9
+
+[0-20%]
+reco [19,24), truth [70,81): 2
+reco [24,30), truth [70,81): 1
+reco [30,36), truth [70,81): 5
+reco [51,60), truth [11,15): 1
+reco [60,70), truth [11,15): 1
+reco [60,70), truth [15,19): 1
+
+[20-40%]
+reco [19,24), truth [70,81): 1
+reco [24,30), truth [70,81): 5
+reco [30,36), truth [70,81): 6
+reco [51,60), truth [11,15): 3
+reco [60,70), truth [15,19): 2
+reco [60,70), truth [19,24): 5
+
+[40-60%]
+reco [19,24), truth [70,81): 2
+reco [24,30), truth [70,81): 3
+reco [30,36), truth [70,81): 6
+reco [51,60), truth [11,15): 4
+reco [60,70), truth [15,19): 2
+reco [60,70), truth [19,24): 6
+
+[60-80%]
+reco [19,24), truth [70,81): 1
+reco [24,30), truth [70,81): 3
+reco [30,36), truth [70,81): 6
+reco [51,60), truth [11,15): 5
+reco [60,70), truth [15,19): 1
+
+
+=== dijet0_emfraccut ===
+[all]
+reco [19,24), truth [70,81): 6
+reco [60,70), truth [11,15): 1
+reco [60,70), truth [15,19): 9
+
+[0-20%]
+reco [19,24), truth [70,81): 2
+reco [24,30), truth [70,81): 1
+reco [30,36), truth [70,81): 4
+reco [51,60), truth [11,15): 1
+reco [60,70), truth [11,15): 1
+reco [60,70), truth [15,19): 1
+reco [60,70), truth [19,24): 9
+
+[20-40%]
+reco [19,24), truth [70,81): 1
+reco [24,30), truth [70,81): 5
+reco [30,36), truth [70,81): 7
+reco [51,60), truth [11,15): 3
+reco [60,70), truth [15,19): 2
+reco [60,70), truth [19,24): 4
+
+[40-60%]
+reco [19,24), truth [70,81): 2
+reco [24,30), truth [70,81): 3
+reco [30,36), truth [70,81): 6
+reco [51,60), truth [11,15): 4
+reco [60,70), truth [15,19): 2
+reco [60,70), truth [19,24): 4
+
+[60-80%]
+reco [19,24), truth [70,81): 1
+reco [24,30), truth [70,81): 3
+reco [30,36), truth [70,81): 6
+reco [51,60), truth [11,15): 4
+reco [60,70), truth [15,19): 1
+reco [60,70), truth [19,24): 9
+
+
+=== dijet1 ===
+[all]
+reco [19,24), truth [70,81): 5
+reco [60,70), truth [11,15): 1
+reco [60,70), truth [15,19): 9
+
+[0-20%]
+reco [19,24), truth [70,81): 2
+reco [24,30), truth [70,81): 1
+reco [30,36), truth [70,81): 5
+reco [51,60), truth [11,15): 1
+reco [60,70), truth [11,15): 1
+reco [60,70), truth [15,19): 1
+reco [60,70), truth [19,24): 9
+
+[20-40%]
+reco [19,24), truth [70,81): 1
+reco [24,30), truth [70,81): 4
+reco [30,36), truth [70,81): 6
+reco [51,60), truth [11,15): 3
+reco [60,70), truth [15,19): 2
+reco [60,70), truth [19,24): 5
+
+[40-60%]
+reco [19,24), truth [70,81): 1
+reco [24,30), truth [70,81): 3
+reco [30,36), truth [70,81): 6
+reco [51,60), truth [11,15): 4
+reco [60,70), truth [15,19): 2
+reco [60,70), truth [19,24): 6
+
+[60-80%]
+reco [19,24), truth [70,81): 1
+reco [24,30), truth [70,81): 2
+reco [30,36), truth [70,81): 6
+reco [51,60), truth [11,15): 5
+reco [60,70), truth [15,19): 1
+reco [60,70), truth [19,24): 9
+
+
+=== dijet1_emfraccut ===
+[all]
+reco [19,24), truth [70,81): 5
+reco [60,70), truth [11,15): 1
+reco [60,70), truth [15,19): 9
+
+[0-20%]
+reco [19,24), truth [70,81): 2
+reco [24,30), truth [70,81): 1
+reco [30,36), truth [70,81): 4
+reco [51,60), truth [11,15): 1
+reco [60,70), truth [11,15): 1
+reco [60,70), truth [15,19): 1
+reco [60,70), truth [19,24): 9
+
+[20-40%]
+reco [19,24), truth [70,81): 1
+reco [24,30), truth [70,81): 4
+reco [30,36), truth [70,81): 7
+reco [51,60), truth [11,15): 3
+reco [60,70), truth [15,19): 2
+reco [60,70), truth [19,24): 4
+
+[40-60%]
+reco [19,24), truth [70,81): 1
+reco [24,30), truth [70,81): 3
+reco [30,36), truth [70,81): 6
+reco [51,60), truth [11,15): 4
+reco [60,70), truth [15,19): 2
+reco [60,70), truth [19,24): 4
+
+[60-80%]
+reco [19,24), truth [70,81): 1
+reco [24,30), truth [70,81): 2
+reco [30,36), truth [70,81): 6
+reco [51,60), truth [11,15): 4
+reco [60,70), truth [15,19): 1
+reco [60,70), truth [19,24): 9
+
+

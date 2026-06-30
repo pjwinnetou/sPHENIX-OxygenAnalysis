@@ -1,0 +1,8 @@
+root -l -q -b makeweighthist.cc'(0,0,0,0)'
+root -l -q -b createjetweights.cpp'(0,0,0,0)'
+root -l -q -b makeweighthist.cc'(0,1,0,0)'
+root -l -q -b createjetweights.cpp'(0,1,0,0)'
+root -l -q -b makeweighthist.cc'(0,1,1,0)'
+root -l -q -b createjetweights.cpp'(0,1,1,0)'
+root -l -q -b makeweighthist.cc'(0,1,1,1)'
+root -l -q -b createjetweights.cpp'(0,1,1,1)'
