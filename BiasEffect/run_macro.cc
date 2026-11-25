@@ -49,7 +49,7 @@ int main(int argc, char* argv[])
   const int    nCentBins = 100;
   const double kSigN0    = 0.15;
   const double kSigPart  = 0.16;   // sigma(N) = sqrt(N)*kSigPart for N>=1
-  const double kFBCut    = 0.5;    // event-selection threshold on smeared F & B
+  const double kFBCut    = 0.5;
 
   const int   nBinsNcoll = 300;
   const int   nPtJetBins = 300;
@@ -71,11 +71,6 @@ int main(int argc, char* argv[])
   TFile* wf = new TFile(Form("%s/out_job%d.root",
                              outdir.c_str(), jobIndex), "RECREATE");
 
-  // ------------------------------------------------------------------
-  // Two parallel sets of histograms:
-  //   "inc"  — inclusive (no trigger cut)             → pure auto-correlation bias
-  //   "sel"  — trigger cut applied (smeared_f && smeared_b > kFBCut) → combined bias
-  // ------------------------------------------------------------------
   TH1D* hncollall      = new TH1D("hncollall",      ";N_{coll};",         nBinsNcoll, 0, nBinsNcoll);
   TH1D* hncollall_sel  = new TH1D("hncollall_sel",  ";N_{coll};",         nBinsNcoll, 0, nBinsNcoll);
   TH1D* hjetptall      = new TH1D("hjetptall",      ";p_{T}^{jet} [GeV];",nPtJetBins, ptjetmin, ptjetmax);
@@ -204,13 +199,11 @@ int main(int argc, char* argv[])
 
     slowJet.analyze(pythia.event);
 
-    // ---- inclusive fills ----
     hncollall->Fill(nColl, weight);
     hncoll[centfillbin]->Fill(nColl, weight);
     hcent_qa->Fill(cent + 0.5, weight);
     countmultMB[centfillbin] += weight;
 
-    // ---- selected fills ----
     if (pass_trigger) {
       hncollall_sel->Fill(nColl, weight);
       hncoll_sel[centfillbin]->Fill(nColl, weight);

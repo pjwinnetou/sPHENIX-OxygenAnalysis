@@ -17,7 +17,6 @@
 
 namespace
 {
-  // Build the relative-error histogram from a spectrum hist (err/content per bin).
   TH1D* make_relerr_hist(const TH1D* h, const char* name)
   {
     TH1D* hr = (TH1D*) h->Clone(name);
@@ -33,7 +32,6 @@ namespace
     return hr;
   }
 
-  // Build content-ratio histogram (new / old) for the central-value sanity check.
   TH1D* make_central_ratio(const TH1D* h_new, const TH1D* h_old, const char* name)
   {
     TH1D* hr = (TH1D*) h_new->Clone(name);
@@ -92,8 +90,6 @@ void compare_bs_vs_default(const char* tag = "dijet0_ptrecoweight0")
   TCanvas* c = new TCanvas("c_compare", "", 1100, 800);
   c->Print(Form("%s[", outpdf.c_str()));   // open multi-page PDF
 
-  // --- One page per centrality: top = central-value ratio (new/old, sanity),
-  //     bottom = relative stat error overlay (old vs new).
   for (int isel = 0; isel <= nCent; ++isel) {
     const std::string hname = Form("h_cross_section%s", cent_suffix[isel]);
     TH1D* h_new = (TH1D*) f_new->Get(hname.c_str());
@@ -183,7 +179,6 @@ void compare_bs_vs_default(const char* tag = "dijet0_ptrecoweight0")
     }
   }
 
-  // --- R_CP comparison page(s) ---
   for (int ic = 0; ic < nCent - 1; ++ic) {
     const std::string hname = Form("h_rcp_%d", ic);
     TH1D* h_new = (TH1D*) f_new->Get(hname.c_str());

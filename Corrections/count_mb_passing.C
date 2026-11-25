@@ -52,7 +52,7 @@ void count_mb_passing(
         const double w_calo = GetTruthSumETSmearWeight(static_cast<double>(truth_sumet));
         const double w      = w_vz * w_calo;
         wTotal += w;
-        if (std::abs(vz) < 60.0f && mbd_n_south >= 1 && mbd_n_north >= 1) {
+        if (std::abs(vz) < 60.0 && mbd_n_south >= 1 && mbd_n_north >= 1) {
             ++nPassRaw;
             wPass += w;
         }

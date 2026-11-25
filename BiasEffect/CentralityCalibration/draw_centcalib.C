@@ -206,7 +206,6 @@ void draw_centcalib(const char *inroot   = "centcalib_output.root",
     cs->SaveAs(smearpdf);
     printf("Saved %s\n", smearpdf);
 
-    // ---- single-PMT nparcharged distribution ----
     TH1D *hpmt = (TH1D*) f->Get("h_pmt_nparcharged_one");
     if(!hpmt){
         printf("h_pmt_nparcharged_one missing — skipping PMT pdf\n");

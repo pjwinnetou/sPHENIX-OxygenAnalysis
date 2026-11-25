@@ -110,7 +110,6 @@ void compare_relerr_summary(const char* tag = "dijet0_ptrecoweight0")
 
   const std::string outpdf = Form("c_relerr_summary_%s.pdf", tag);
 
-  // ===== Page 1: spectra relerr grid (3 x 2) =====
   TCanvas* c1 = new TCanvas("c1_relerr_spec", "", 1500, 900);
   c1->Divide(3, 2, 0.01, 0.03);
 
@@ -144,7 +143,6 @@ void compare_relerr_summary(const char* tag = "dijet0_ptrecoweight0")
 
   c1->Print((outpdf + "(").c_str());
 
-  // ===== Page 2: R_CP relerr (3 pads in one row) =====
   TCanvas* c2 = new TCanvas("c2_relerr_rcp", "", 1500, 500);
   c2->Divide(3, 1, 0.01, 0.03);
 

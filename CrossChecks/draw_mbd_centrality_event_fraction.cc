@@ -55,18 +55,18 @@ bool CountRange(const std::vector<std::string>& inputs, Long64_t start, Long64_t
   }
 
   tree->SetBranchStatus("*", 0);
-  for (const char* br : {"vz", "mbd_nhits_south", "mbd_nhits_north", "mbd_charge_south", "mbd_charge_north"}) {
+  for (const char* br : {"vz", "centbin", "ScaledTriggerBit", "mbd_charge_south", "mbd_charge_north"}) {
     tree->SetBranchStatus(br, 1);
   }
 
-  float vz_val = 0.f;
-  short nhits_s = 0;
-  short nhits_n = 0;
-  float mbd_charge_s = 0.f;
-  float mbd_charge_n = 0.f;
+  float vz_val = 0.;
+  int centbin_val = -999;
+  bool trigbit[64] = {false};
+  float mbd_charge_s = 0.;
+  float mbd_charge_n = 0.;
   tree->SetBranchAddress("vz", &vz_val);
-  tree->SetBranchAddress("mbd_nhits_south", &nhits_s);
-  tree->SetBranchAddress("mbd_nhits_north", &nhits_n);
+  tree->SetBranchAddress("centbin", &centbin_val);
+  tree->SetBranchAddress("ScaledTriggerBit", trigbit);
   tree->SetBranchAddress("mbd_charge_south", &mbd_charge_s);
   tree->SetBranchAddress("mbd_charge_north", &mbd_charge_n);
 
@@ -92,9 +92,8 @@ bool CountRange(const std::vector<std::string>& inputs, Long64_t start, Long64_t
     }
     tree->GetEntry(i);
     const float mbd_charge_sum = mbd_charge_s + mbd_charge_n;
-    // Weight/centrality derivation input: vz + nhit only, no analytic charge-sum cap.
+    if (!trigbit[14]) continue;
     if (!PassAnalysisVzCut(vz_val)) continue;
-    if (!PassAnalysisMbdNhitCut(nhits_s, nhits_n)) continue;
 
     ++out.baseline;
     if (mbd_charge_sum >= kMbdHistLo && mbd_charge_sum <= kMbdHistHi) {
@@ -103,7 +102,7 @@ bool CountRange(const std::vector<std::string>& inputs, Long64_t start, Long64_t
       if (ibin >= kMbdHistNBins) ibin = kMbdHistNBins - 1;
       ++out.mbd_hist[ibin];
     }
-    const int cent = FindCentBin(mbd_charge_sum);
+    const int cent = (centbin_val >= 0 && centbin_val < 80) ? centbin_val / 20 : -1;
     if (cent >= 0 && cent < nCentBins) ++out.cent[cent];
   }
 
@@ -144,7 +143,7 @@ bool ReadCountFile(const std::string& path, EventCountResult& result)
 
 }  // namespace
 
-void draw_mbd_centrality_event_fraction(const char* input = "../TTrees/Out_Pro001_pcdb001_MBonly_VtxCut150_merged_part1.root,../TTrees/Out_Pro001_pcdb001_MBonly_VtxCut150_merged_part2.root,../TTrees/Out_Pro001_pcdb001_MBonly_VtxCut150_merged_part3.root",
+void draw_mbd_centrality_event_fraction(const char* input = "/sphenix/tg/tg01/jets/jpark4/Run25OO/TTrees/DATA/merged/outtree_MBOnly_merged_part01.root,/sphenix/tg/tg01/jets/jpark4/Run25OO/TTrees/DATA/merged/outtree_MBOnly_merged_part02.root,/sphenix/tg/tg01/jets/jpark4/Run25OO/TTrees/DATA/merged/outtree_MBOnly_merged_part03.root,/sphenix/tg/tg01/jets/jpark4/Run25OO/TTrees/DATA/merged/outtree_MBOnly_merged_part04.root,/sphenix/tg/tg01/jets/jpark4/Run25OO/TTrees/DATA/merged/outtree_MBOnly_merged_part05.root,/sphenix/tg/tg01/jets/jpark4/Run25OO/TTrees/DATA/merged/outtree_MBOnly_merged_part06.root,/sphenix/tg/tg01/jets/jpark4/Run25OO/TTrees/DATA/merged/outtree_MBOnly_merged_part07.root,/sphenix/tg/tg01/jets/jpark4/Run25OO/TTrees/DATA/merged/outtree_MBOnly_merged_part08.root,/sphenix/tg/tg01/jets/jpark4/Run25OO/TTrees/DATA/merged/outtree_MBOnly_merged_part09.root,/sphenix/tg/tg01/jets/jpark4/Run25OO/TTrees/DATA/merged/outtree_MBOnly_merged_part10.root,/sphenix/tg/tg01/jets/jpark4/Run25OO/TTrees/DATA/merged/outtree_MBOnly_merged_part11.root,/sphenix/tg/tg01/jets/jpark4/Run25OO/TTrees/DATA/merged/outtree_MBOnly_merged_part12.root",
                                         int nproc = 60,
                                         Long64_t max_events = 0)
 {

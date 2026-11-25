@@ -17,7 +17,6 @@
 #include <GlobalVariables.C>
 #include <mbd/MbdReco.h>
 #include <globalvertex/GlobalVertexReco.h>
-//#include <calotowerbuilder/CaloTowerBuilder.h>
 #include <caloreco/CaloTowerBuilder.h>
 #include <caloreco/CaloWaveformProcessing.h>
 
@@ -37,7 +36,6 @@
 #include <caloreco/RawClusterPositionCorrection.h>
 #include <caloreco/TowerInfoDeadHotMask.h>
 
-//#include <clusteriso/ClusterIso.h>
 #include <jetbase/JetReco.h>
 #include <jetbase/TowerJetInput.h>
 #include <jetbase/FastJetAlgo.h>
@@ -49,7 +47,6 @@
 #include <jetbackground/SubtractTowersCS.h>
 #include <jetbase/JetCalib.h>
 
-// #include <runtowerinfo/RunTowerInfo.h>
 #include <caloana/CaloAna.h>
 #include <fun4all/Fun4AllDstOutputManager.h>
 #include <mbd/MbdPmtContainer.h>
@@ -67,7 +64,6 @@
 #include <zdcinfo/ZdcReco.h>
 
 #include <HIJetReco.C>
-//#include <Calo_Calib.C>
 #include "Calo_Calib_local.C"
 
 #include <sstream>
@@ -144,16 +140,6 @@ void get_scaledowns(int runnumber, int scaledowns[])
 
 void Fun4All_macro_data_oxygen(const char* infile="dst_calofitting-00082492-part079.list", bool isMC=false)
 {
-    /*std::string fullpatchfile = std::string("filelists/data/ana509/") + infile;
-    const char* infile_ = fullpatchfile.c_str();
-    std::string inputlist(infile_);
-    size_t last_dot = inputlist.find_last_of('.');
-    std::string outputdirname;
-    if (last_dot != std::string::npos) {
-      outputdirname = inputlist.substr(0, last_dot);
-    } else {
-      outputdirname = inputlist;
-    }*/
     const char *filelistlocation = "/sphenix/user/jpark4/sPHENIX_software/CaloTreeMaker/run/filelists/run25oo/split_lists_wMBDUpdate/";
     std::string fullpatchfile = std::string(filelistlocation)+ infile;
     const char* infile_ = fullpatchfile.c_str();
@@ -168,8 +154,6 @@ void Fun4All_macro_data_oxygen(const char* infile="dst_calofitting-00082492-part
 
     double mbdzvtxcut  = 0;
     string vtxstr = Form("VtxCut%.f",mbdzvtxcut);
-    //string outdir = Form("/sphenix/tg/tg01/jets/jpark4/Run25OO/TTrees/DATA/Ana536_%s_%s/",vtxstr.c_str(),outputdirname.c_str());
-    //string outdir = Form("/sphenix/user/jpark4/Analysis/Oxygen/sPHENIX-OxygenAnalysis/TTrees/Data/Pro001_pcdb001_v001_%s_%s/",vtxstr.c_str(),outputdirname.c_str());
     string outdir = Form("/sphenix/user/jpark4/Analysis/Oxygen/sPHENIX-OxygenAnalysis/TTrees/Data/Pro001_pcdb001_v001_%s_%s/",vtxstr.c_str(),outputdirname.c_str());
     void * dirf = gSystem->OpenDirectory(outdir.c_str());
     if(dirf) gSystem->FreeDirectory(dirf);
@@ -207,10 +191,6 @@ void Fun4All_macro_data_oxygen(const char* infile="dst_calofitting-00082492-part
     int runnumber = runseg.first;
     int segment = runseg.second;
 
-    //===============
-    // conditions DB flags
-    //===============
-
     // global tag
     recoConsts *rc = recoConsts::instance();
     rc->set_StringFlag("CDB_GLOBALTAG", "newcdbtag");
@@ -238,19 +218,18 @@ void Fun4All_macro_data_oxygen(const char* infile="dst_calofitting-00082492-part
     ClusterBuilder->Detector("CEMC");
     ClusterBuilder->set_threshold_energy(0.070);  // for when using basic calibration
     ClusterBuilder->LoadProfile(emc_prof);
-    ClusterBuilder->set_UseTowerInfo(1);  // to use towerinfo objects rather than old RawTower
-    ClusterBuilder->set_UseAltZVertex(1); // Use MBD Vertex for vertex-based corrections
+    ClusterBuilder->set_UseTowerInfo(1);
+    ClusterBuilder->set_UseAltZVertex(1);
     ClusterBuilder->setOutputClusterNodeName("CLUSTERINFO_CEMC");
     ClusterBuilder->setSubclusterSplitting(true);
     ClusterBuilder->set_min_cluster_E_saved(5);
-    //se->registerSubsystem(ClusterBuilder);
     
     RawClusterBuilderTemplate *ClusterBuilderMother = new RawClusterBuilderTemplate("EmcRawClusterBuilderTemplateMother");
     ClusterBuilderMother->Detector("CEMC");
     ClusterBuilderMother->set_threshold_energy(0.070);  // for when using basic calibration
     ClusterBuilderMother->LoadProfile(emc_prof);
-    ClusterBuilderMother->set_UseTowerInfo(1);  // to use towerinfo objects rather than old RawTower
-    ClusterBuilderMother->set_UseAltZVertex(1); // Use MBD Vertex for vertex-based corrections
+    ClusterBuilderMother->set_UseTowerInfo(1);
+    ClusterBuilderMother->set_UseAltZVertex(1);
     ClusterBuilderMother->setOutputClusterNodeName("CLUSTERINFO_CEMC_MOTHER");
     ClusterBuilderMother->setSubclusterSplitting(false);
     ClusterBuilderMother->set_min_cluster_E_saved(3);
@@ -262,11 +241,9 @@ void Fun4All_macro_data_oxygen(const char* infile="dst_calofitting-00082492-part
     photoncluster->set_do_bdt(true);
     photoncluster->set_bdt_model_file("/sphenix/user/shuhangli/ppg12/FunWithxgboost/binned_models/model_base_v3E_single_tmva.root");
     photoncluster->set_bdt_feature_list(bdt_feature_list);
-    //photoncluster->set_input_cluster_node("CLUSTERINFO_CEMC");
     photoncluster->set_output_photon_node("PHOTONCLUSTER");
     photoncluster->set_shower_shape_min_tower_energy(0.07);
     photoncluster->set_ET_threshold(5);
-   // se->registerSubsystem(photoncluster);
 
     PhotonClusterBuilder *photonclustermother = new PhotonClusterBuilder("PhotonClusterBuilderMother");
     photonclustermother->Verbosity(1);
@@ -292,18 +269,6 @@ void Fun4All_macro_data_oxygen(const char* infile="dst_calofitting-00082492-part
     jetreco->set_algo_node("ANTIKT");
     jetreco->set_input_node("TOWER");
     se->registerSubsystem(jetreco);
-
-    //HIJETS::is_pp = false;
-    //HIJetReco();
-    /*JetReco *jetrecosub = new JetReco();
-    jetrecosub->add_input(new TowerJetInput(Jet::CEMC_TOWERINFO_RETOWER, jetreco_input_prefix));
-    jetrecosub->add_input(new TowerJetInput(Jet::HCALIN_TOWERINFO, jetreco_input_prefix));
-    jetrecosub->add_input(new TowerJetInput(Jet::HCALOUT_TOWERINFO, jetreco_input_prefix));
-    jetrecosub->add_algo(new FastJetAlgoSub(Jet::ANTIKT, 0.4), "AntiKt_Tower_r04_Sub1");
-    jetrecosub->set_algo_node("ANTIKT");
-    jetrecosub->set_input_node("TOWER");
-    se->registerSubsystem(jetrecosub);
-    */
 
     JetCalib *jetCalib04 = new JetCalib("JetCalib04");
     jetCalib04->set_InputNode("AntiKt_unsubtracted_r04");

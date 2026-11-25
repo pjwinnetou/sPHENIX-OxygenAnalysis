@@ -1,11 +1,3 @@
-// Overlay MBD-efficiency-vs-jet-energy (heffall) for dijet0 vs dijet1 per centrality.
-// Reads:
-//   mbdeff_dijet0.root  (heffall_{cent0..3,all})
-//   mbdeff_dijet1.root  (same)
-// Writes:
-//   compare_mbdeff_dijet0_vs_dijet1.pdf  (multi-page PDF, one page per cent)
-//   compare_mbdeff_dijet0_vs_dijet1.root (graphs)
-//   plots_mbdeff_dijet_compare/c_mbdeff_compare_*.pdf  (one PDF per cent)
 
 #include <iostream>
 #include <string>

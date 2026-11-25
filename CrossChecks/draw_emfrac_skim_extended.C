@@ -74,12 +74,16 @@ void draw_emfrac_skim_extended(bool applyETWeight = true, bool applyVZWeight = t
   gStyle->SetOptStat(0);
   gSystem->mkdir("plots_emfrac_extended", true);
 
-  TH1D* h_data[2][kNSel];
-  TH1D* h_mc[2][kNSel];
-  for (int dijet = 0; dijet < 2; ++dijet) {
-    for (int isel = 0; isel < kNSel; ++isel) {
-      h_data[dijet][isel] = book_hist(Form("h_emfrac_data_dijet%d_%s", dijet, sel_name(isel)));
-      h_mc[dijet][isel] = book_hist(Form("h_emfrac_mc_dijet%d_%s", dijet, sel_name(isel)));
+  // [R][dijet][isel]
+  TH1D* h_data[kNR][2][kNSel];
+  TH1D* h_mc  [kNR][2][kNSel];
+  for (int r = 0; r < kNR; ++r) {
+    const char* rs = kJetRSuffix[r];
+    for (int dijet = 0; dijet < 2; ++dijet) {
+      for (int isel = 0; isel < kNSel; ++isel) {
+        h_data[r][dijet][isel] = book_hist(Form("h_emfrac_data_dijet%d_%s_%s", dijet, sel_name(isel), rs));
+        h_mc  [r][dijet][isel] = book_hist(Form("h_emfrac_mc_dijet%d_%s_%s",   dijet, sel_name(isel), rs));
+      }
     }
   }
 
@@ -105,15 +109,17 @@ void draw_emfrac_skim_extended(bool applyETWeight = true, bool applyVZWeight = t
     if (!PassAnalysisEventCut(vz, mbd_nhits_south, mbd_nhits_north, mbd_charge_sum)) continue;
 
     const int cent = FindCentBin(mbd_charge_sum);
-    for (int j = 0; j < nJetsSub; ++j) {
-      if (ApplyOOInSituJESCorrection(jet_sub_calib_pt[j]) <= kPtMin) continue;
-      if (std::abs(jet_sub_eta[j]) >= kEtaMax) continue;
-      if (jet_sub_mbd_time[j] <= jet_time_cut_low || jet_sub_mbd_time[j] >= jet_time_cut_high) continue;
+    for (int r = 0; r < kNR; ++r) {
+      for (int j = 0; j < nJetsSub[r]; ++j) {
+        if (ApplyOOInSituJESCorrection(jet_sub_calib_pt[r][j]) <= kPtMin) continue;
+        if (std::abs(jet_sub_eta[r][j]) >= kEtaMax) continue;
+        if (jet_sub_mbd_time[r][j] <= jet_time_cut_low || jet_sub_mbd_time[r][j] >= jet_time_cut_high) continue;
 
-      for (int dijet = 0; dijet < 2; ++dijet) {
-        if (dijet == 1 && !isdijet) continue;
-        h_data[dijet][0]->Fill(jet_sub_emcalfrac[j]);
-        if (cent >= 0 && cent < nCentBins) h_data[dijet][cent + 1]->Fill(jet_sub_emcalfrac[j]);
+        for (int dijet = 0; dijet < 2; ++dijet) {
+          if (dijet == 1 && !isdijet[r]) continue;
+          h_data[r][dijet][0]->Fill(jet_sub_emcalfrac[r][j]);
+          if (cent >= 0 && cent < nCentBins) h_data[r][dijet][cent + 1]->Fill(jet_sub_emcalfrac[r][j]);
+        }
       }
     }
   }
@@ -171,20 +177,22 @@ void draw_emfrac_skim_extended(bool applyETWeight = true, bool applyVZWeight = t
     if (!PassAnalysisEventCut(vz, mbd_nhits_south, mbd_nhits_north, mbd_charge_sum)) continue;
 
     const int cent = FindCentBinMC(mbd_charge_sum);
-    for (int dijet = 0; dijet < 2; ++dijet) {
-      if (dijet == 1 && !isdijet) continue;
-      double w = weight;
-      if (applyVZWeight) w *= get_vz_weight(h_vz_ratio[dijet], vz);
-      if (h_mbd_ratio) w *= get_vz_weight(h_mbd_ratio, mbd_charge_sum * GetMbdChargeSumScaleMC());
-      if (w == 0.0) continue;
+    for (int r = 0; r < kNR; ++r) {
+      for (int dijet = 0; dijet < 2; ++dijet) {
+        if (dijet == 1 && !isdijet[r]) continue;
+        double w = weight;
+        if (applyVZWeight) w *= get_vz_weight(h_vz_ratio[dijet], vz);
+        if (h_mbd_ratio) w *= get_vz_weight(h_mbd_ratio, mbd_charge_sum * GetMbdChargeSumScaleMC());
+        if (w == 0.0) continue;
 
-      for (int j = 0; j < nJetsReco; ++j) {
-        if (jet_reco_e[j] < 0.0) continue;
-        if (jet_reco_pt_calib[j] <= kPtMin) continue;
-        if (std::abs(jet_reco_eta[j]) >= kEtaMax) continue;
+        for (int j = 0; j < nJetsReco[r]; ++j) {
+          if (jet_reco_e[r][j] < 0.0) continue;
+          if (jet_reco_pt_calib[r][j] <= kPtMin) continue;
+          if (std::abs(jet_reco_eta[r][j]) >= kEtaMax) continue;
 
-        h_mc[dijet][0]->Fill(jetfrac_emcal[j], w);
-        if (cent >= 0 && cent < nCentBins) h_mc[dijet][cent + 1]->Fill(jetfrac_emcal[j], w);
+          h_mc[r][dijet][0]->Fill(jetfrac_emcal[r][j], w);
+          if (cent >= 0 && cent < nCentBins) h_mc[r][dijet][cent + 1]->Fill(jetfrac_emcal[r][j], w);
+        }
       }
     }
   }
@@ -192,75 +200,82 @@ void draw_emfrac_skim_extended(bool applyETWeight = true, bool applyVZWeight = t
   delete h_mbd_ratio;
 
   TFile* fout = TFile::Open("emfrac_skim_extended.root", "RECREATE");
-  for (int dijet = 0; dijet < 2; ++dijet) {
-    for (int isel = 0; isel < kNSel; ++isel) {
-      h_data[dijet][isel]->Write();
-      h_mc[dijet][isel]->Write();
+  for (int r = 0; r < kNR; ++r) {
+    for (int dijet = 0; dijet < 2; ++dijet) {
+      for (int isel = 0; isel < kNSel; ++isel) {
+        h_data[r][dijet][isel]->Write();
+        h_mc  [r][dijet][isel]->Write();
+      }
     }
   }
   fout->Close();
 
   const int colors[kNSel] = {kBlack, kRed + 1, kBlue + 1, kGreen + 2, kMagenta + 1};
-  for (int dijet = 0; dijet < 2; ++dijet) {
-    TCanvas* c = new TCanvas(Form("c_emfrac_skim_extended_dijet%d", dijet), "", 1300, 820);
-    c->Divide(3, 2, 0.001, 0.001);
-    for (int isel = 0; isel < kNSel; ++isel) {
-      c->cd(isel + 1);
-      gPad->SetLeftMargin(0.14);
-      gPad->SetRightMargin(0.04);
-      gPad->SetTopMargin(0.07);
-      gPad->SetBottomMargin(0.13);
-      gPad->SetLogy();
+  for (int r = 0; r < kNR; ++r) {
+    const char* rs = kJetRSuffix[r];
+    const float r_val = kJetR[r];
+    for (int dijet = 0; dijet < 2; ++dijet) {
+      TCanvas* c = new TCanvas(Form("c_emfrac_skim_extended_dijet%d_%s", dijet, rs), "", 1300, 820);
+      c->Divide(3, 2, 0.001, 0.001);
+      for (int isel = 0; isel < kNSel; ++isel) {
+        c->cd(isel + 1);
+        gPad->SetLeftMargin(0.14);
+        gPad->SetRightMargin(0.04);
+        gPad->SetTopMargin(0.07);
+        gPad->SetBottomMargin(0.13);
+        gPad->SetLogy();
 
-      TH1D* hd = static_cast<TH1D*>(h_data[dijet][isel]->Clone(Form("hd_draw_dijet%d_%d", dijet, isel)));
-      TH1D* hm = static_cast<TH1D*>(h_mc[dijet][isel]->Clone(Form("hm_draw_dijet%d_%d", dijet, isel)));
-      hd->SetDirectory(nullptr);
-      hm->SetDirectory(nullptr);
-      normalize(hd);
-      normalize(hm);
+        TH1D* hd = static_cast<TH1D*>(h_data[r][dijet][isel]->Clone(Form("hd_draw_dijet%d_%d_%s", dijet, isel, rs)));
+        TH1D* hm = static_cast<TH1D*>(h_mc  [r][dijet][isel]->Clone(Form("hm_draw_dijet%d_%d_%s", dijet, isel, rs)));
+        hd->SetDirectory(nullptr);
+        hm->SetDirectory(nullptr);
+        normalize(hd);
+        normalize(hm);
 
-      hd->SetMarkerStyle(kFullCircle);
-      hd->SetMarkerSize(0.75);
-      hd->SetMarkerColor(colors[isel]);
-      hd->SetLineColor(colors[isel]);
-      hm->SetLineColor(kOrange + 7);
-      hm->SetLineWidth(2);
-      hm->SetFillColorAlpha(kOrange - 3, 0.35);
+        hd->SetMarkerStyle(kFullCircle);
+        hd->SetMarkerSize(0.75);
+        hd->SetMarkerColor(colors[isel]);
+        hd->SetLineColor(colors[isel]);
+        hm->SetLineColor(kOrange + 7);
+        hm->SetLineWidth(2);
+        hm->SetFillColorAlpha(kOrange - 3, 0.35);
 
-      const double ymax = std::max(hd->GetMaximum(), hm->GetMaximum());
-      TH1D* frame = new TH1D(Form("frame_dijet%d_%d", dijet, isel), "", kNBins, kXMin, kXMax);
-      frame->SetDirectory(nullptr);
-      frame->GetXaxis()->SetTitle("EMCal energy fraction");
-      frame->GetYaxis()->SetTitle("Normalized jets");
-      frame->GetXaxis()->CenterTitle();
-      frame->GetYaxis()->CenterTitle();
-      frame->GetYaxis()->SetRangeUser(1e-5, std::max(0.05, ymax * 8.0));
-      frame->Draw();
-      hm->Draw("HIST same");
-      hd->Draw("EP same");
+        const double ymax = std::max(hd->GetMaximum(), hm->GetMaximum());
+        TH1D* frame = new TH1D(Form("frame_dijet%d_%d_%s", dijet, isel, rs), "", kNBins, kXMin, kXMax);
+        frame->SetDirectory(nullptr);
+        frame->GetXaxis()->SetTitle("EMCal energy fraction");
+        frame->GetYaxis()->SetTitle("Normalized jets");
+        frame->GetXaxis()->CenterTitle();
+        frame->GetYaxis()->CenterTitle();
+        frame->GetYaxis()->SetRangeUser(1e-5, std::max(0.05, ymax * 8.0));
+        frame->Draw();
+        hm->Draw("HIST same");
+        hd->Draw("EP same");
 
-      TLegend* leg = new TLegend(0.58, 0.72, 0.92, 0.88);
-      SetLegendStyle(leg);
-      leg->SetTextSize(0.04);
-      leg->AddEntry(hd, "Data", "pe");
-      leg->AddEntry(hm, "MC", "f");
-      leg->Draw("same");
+        TLegend* leg = new TLegend(0.58, 0.72, 0.92, 0.88);
+        SetLegendStyle(leg);
+        leg->SetTextSize(0.04);
+        leg->AddEntry(hd, "Data", "pe");
+        leg->AddEntry(hm, "MC", "f");
+        leg->Draw("same");
 
-      drawText(sel_label(isel), 0.18, 0.86, 1, 16);
-      drawText(Form("dijet%d", dijet), 0.18, 0.80, 1, 15);
-      drawText("Data: timing cut", 0.18, 0.74, 1, 14);
-      drawText("MC: no timing branch", 0.18, 0.68, 1, 14);
+        drawText(sel_label(isel), 0.18, 0.86, 1, 16);
+        drawText(Form("dijet%d", dijet), 0.18, 0.80, 1, 15);
+        drawText("Data: timing cut", 0.18, 0.74, 1, 14);
+        drawText("MC: no timing branch", 0.18, 0.68, 1, 14);
 
-      delete leg;
+        delete leg;
+      }
+      c->cd(6);
+      drawText("#bf{#it{sPHENIX}} Internal", 0.15, 0.84, 1, 22);
+      drawText("O+O #sqrt{s_{NN}} = 200 GeV", 0.15, 0.76, 1, 18);
+      drawText("p_{T}^{jet} > 19 GeV", 0.15, 0.68, 1, 17);
+      drawText("|#eta^{jet}| < 0.7", 0.15, 0.60, 1, 17);
+      drawText(Form("anti-k_{t} R=%.1f", r_val), 0.15, 0.53, 1, 17);
+      drawText(Form("Data timing: %.0f < t^{jet}_{MBD} < %.0f ns", jet_time_cut_low, jet_time_cut_high), 0.15, 0.45, 1, 16);
+      c->SaveAs(Form("plots_emfrac_extended/c_emfrac_skim_extended_dijet%d_%s_data_mc_cent.pdf", dijet, rs));
     }
-    c->cd(6);
-    drawText("#bf{#it{sPHENIX}} Internal", 0.15, 0.84, 1, 22);
-    drawText("O+O #sqrt{s_{NN}} = 200 GeV", 0.15, 0.76, 1, 18);
-    drawText("p_{T}^{jet} > 19 GeV", 0.15, 0.68, 1, 17);
-    drawText("|#eta^{jet}| < 0.7", 0.15, 0.60, 1, 17);
-    drawText(Form("Data timing: %.0f < t^{jet}_{MBD} < %.0f ns", jet_time_cut_low, jet_time_cut_high), 0.15, 0.52, 1, 16);
-    c->SaveAs(Form("plots_emfrac_extended/c_emfrac_skim_extended_dijet%d_data_mc_cent.pdf", dijet));
   }
 
-  std::cout << "Wrote CrossChecks/emfrac_skim_extended.root and plots_emfrac_extended/c_emfrac_skim_extended_dijet{0,1}_data_mc_cent.pdf" << std::endl;
+  std::cout << "Wrote CrossChecks/emfrac_skim_extended.root and per-R/dijet PDFs in plots_emfrac_extended/" << std::endl;
 }

@@ -1,21 +1,3 @@
-// Apply fitted response + resolution TF1s to MC truth ΣE_T to produce a
-// Gaussian-smeared "reco" prediction per event.
-//
-// Per event:
-//   mu  = f_sumet_response_logE_pol2E(truth_sumet)         <-- <reco/truth>
-//   res = f_sumet_resolution_calo  (truth_sumet)           <-- sigma_R / mu
-//   sig = res * mu                                         <-- sigma of reco/truth
-//   r   = gRandom->Gaus(mu, sig)
-//   reco_smear = truth_sumet * r
-//
-// Selection: PassAnalysisEventCut (same as the fit derivation).
-// Tree:      MB only (../TTrees/MC/outtree_MB_merged.root).
-// TF1s are evaluated freely (no clamping) per user request — values outside
-// the [5, 180] fit window are extrapolations of the fitted formulas.
-//
-// Run from TruthETWeight/:
-//   root -l -b -q 'apply_truth_smearing.cc+'        // single thread
-//   root -l -b -q 'apply_truth_smearing.cc+(20)'    // 20 forked workers
 
 #include "TFile.h"
 #include "TF1.h"
@@ -32,8 +14,8 @@
 #include <unistd.h>
 #include <vector>
 
-#include "../Headers/analysiscuts.h"
 #include "../Headers/mbtreesetup.h"
+#include "../Headers/analysiscuts.h"
 
 namespace {
 struct ThreadRange {
@@ -95,7 +77,7 @@ double load_best_calo_scale()
 
 bool apply_truth_smearing_worker(const char *outfile, int ithread, int nthreads)
 {
-    // ── Load fitted TF1s ────────────────────────────────────────────────────
+    // Load fitted TF1s
     TFile *ff = TFile::Open("truth_et_response_fit.root", "READ");
     if (!ff || ff->IsZombie()) {
         std::cerr << "Cannot open truth_et_response_fit.root" << std::endl;
@@ -113,7 +95,7 @@ bool apply_truth_smearing_worker(const char *outfile, int ithread, int nthreads)
     TF1 *f_res  = (TF1 *)f_res_in->Clone("f_res_local");
     ff->Close();
 
-    // ── Output histograms ───────────────────────────────────────────────────
+    // Output histograms
     TFile *fout = new TFile(outfile, "RECREATE");
 
     TH1D *h_truth_used    = new TH1D("h_truth_used",
@@ -122,9 +104,6 @@ bool apply_truth_smearing_worker(const char *outfile, int ithread, int nthreads)
         ";Smeared reco calo E_{T} [GeV];Events", 220, -50, 500);
     TH1D *h_reco_mc_real  = new TH1D("h_reco_mc_real",
         ";Reco calo E_{T} [GeV];Events", 220, -50, 500);
-    // Binnings chosen to match the partners they're divided against in
-    // draw_truth_smearing.cc: h_calo_et_mc_bestscale uses (200, 0, 500) and
-    // h_calo_et_data uses (220, -50, 500).
     TH1D *h_reco_smear_bestscale = new TH1D("h_reco_smear_bestscale",
         ";Best-scaled smeared reco [GeV];Events", 200, 0, 500);
     TH1D *h_reco_smear_bestscale_weighted = new TH1D("h_reco_smear_bestscale_weighted",
@@ -139,14 +118,13 @@ bool apply_truth_smearing_worker(const char *outfile, int ithread, int nthreads)
                    (TH1*)h_reco_smear_bestscale,(TH1*)h_reco_smear_bestscale_weighted,
                    (TH1*)h_smear_vs_truth,(TH1*)h_ratio_smear_vs_truth}) h->Sumw2();
 
-    // Best calo scale + data/MC ratio at best-scaled reco (for the weighted variant).
     const double best_calo_scale = load_best_calo_scale();
     TH1D *h_ratio_best_calo = load_best_calo_ratio();
     std::cout << "best calo scale = " << best_calo_scale
               << "  r_best_calo loaded: " << (h_ratio_best_calo ? "yes" : "no") << std::endl;
 
-    // ── MC loop ─────────────────────────────────────────────────────────────
-    const char *mc_path = "../TTrees/MC/outtree_MB_merged.root";
+    // MC loop
+    const char *mc_path = "/sphenix/tg/tg01/jets/jpark4/Run25OO/TTrees/MC/merged/outtree_MBOnly_MB_merged.root";
     TFile *fm = TFile::Open(mc_path, "READ");
     if (!fm || fm->IsZombie()) {
         std::cerr << "Cannot open " << mc_path << std::endl;
@@ -168,8 +146,6 @@ bool apply_truth_smearing_worker(const char *outfile, int ithread, int nthreads)
         return false;
     }
 
-    // Per-thread independent RNG seed: mix in pid so parallel workers don't
-    // produce identical smearings.
     TRandom3 rnd(20260526u + 1009u * ithread + 7u * static_cast<unsigned>(getpid()));
 
     Long64_t n = tm->GetEntries();
@@ -191,7 +167,7 @@ bool apply_truth_smearing_worker(const char *outfile, int ithread, int nthreads)
         }
 
         const double mbd_charge_sum = mbd_charge_south + mbd_charge_north;
-        if (!PassAnalysisEventCut(vz, mbd_nhits_south, mbd_nhits_north, mbd_charge_sum)) continue;
+        if (!PassAnalysisVzCut(vz)) continue;
 
         const double tE = static_cast<double>(truth_sumet);
         const double calo_et = totalemcal_et + totalihcal_et + totalohcal_et;

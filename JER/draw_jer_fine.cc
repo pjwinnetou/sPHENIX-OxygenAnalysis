@@ -1,8 +1,3 @@
-// draw_jer_fine.cc
-// Helper macro called by draw_jer.cc section 5.
-// Saves 51 individual fine-bin PDFs for one centrality.
-// Run as: root -l -b -q 'draw_jer_fine.cc+(ic)'
-// Reads jer_hists.root from the current directory.
 
 #include <cmath>
 #include <iostream>
@@ -19,8 +14,9 @@
 #include "/sphenix/user/jpark4/Utility/Style_jaebeom.h"
 
 #include "../Headers/basicplotutils.h"
+#include "../Headers/jettreesetup.h"
 
-// ─── constants (must match draw_jer.cc) ──────────────────────────────────────
+// constants (must match draw_jer.cc)
 static const double kFitNSigma  = 1.5;
 static const int    kMinEntries = 20;
 static const int    kNFineBins  = 51;
@@ -33,7 +29,7 @@ static const double kFineBin_StatX   = 0.20, kFineBin_StatY   = 0.87;
 static const double kFineBin_StatDY  = 0.07, kFineBin_LabelDY = 0.07;
 static const double kFineBin_LabelX  = 0.68, kFineBin_LabelY  = 0.88;
 
-// ─── helpers ─────────────────────────────────────────────────────────────────
+// helpers
 static const char* cent_hname(int ic)
 {
   return (ic == 0) ? "all" : Form("cent%d", ic - 1);
@@ -69,13 +65,19 @@ static bool fit_gaus(TH1D* h,
   return (sigma > 0.);
 }
 
-// ─── entry point ─────────────────────────────────────────────────────────────
-void draw_jer_fine(int ic = 0)
+// entry point
+void draw_jer_fine(int ic = 0, int r = 0)
 {
   gStyle->SetOptStat(0);
   gStyle->SetOptTitle(0);
   gStyle->SetPadTickX(1);
   gStyle->SetPadTickY(1);
+
+  if (r < 0 || r >= kNR) {
+    std::cerr << "draw_jer_fine: invalid r index " << r << std::endl;
+    return;
+  }
+  const char* rs = kJetRSuffix[r];
 
   const std::string scname = cent_hname(ic);  // copy out of Form() static buffer
   const char* cname = scname.c_str();
@@ -88,7 +90,7 @@ void draw_jer_fine(int ic = 0)
 
   TH1D* hf[kNFineBins] = {};
   for (int ip = 0; ip < kNFineBins; ++ip) {
-    hf[ip] = static_cast<TH1D*>(fin->Get(Form("h_ptratio_fine_%s_pt%d", cname, kFinePtLo + ip)));
+    hf[ip] = static_cast<TH1D*>(fin->Get(Form("h_ptratio_fine_%s_pt%d_%s", cname, kFinePtLo + ip, rs)));
     if (hf[ip]) hf[ip]->SetDirectory(nullptr);
   }
   fin->Close();
@@ -99,15 +101,15 @@ void draw_jer_fine(int ic = 0)
   bool   g_ok[kNFineBins];
   for (int ip = 0; ip < kNFineBins; ++ip)
     g_ok[ip] = fit_gaus(hf[ip], g_mean[ip], g_mean_err[ip], g_sig[ip], g_sig_err[ip],
-                        Form("fgf_%s_%d", cname, ip));
+                        Form("fgf_%s_%d_%s", cname, ip, rs));
 
-  gSystem->mkdir(Form("plots_jer/fits/finebinfit_%s", cname), true);
+  gSystem->mkdir(Form("plots_jer/%s/fits/finebinfit_%s", rs, cname), true);
 
   for (int ip = 0; ip < kNFineBins; ++ip) {
     if (!hf[ip] || hf[ip]->GetEntries() < kMinEntries) continue;
     const int ptlo = kFinePtLo + ip, pthi = ptlo + 1;
 
-    TCanvas* c = new TCanvas(Form("c_finefit_%s_%d", cname, ip), "", 600, 500);
+    TCanvas* c = new TCanvas(Form("c_finefit_%s_%d_%s", cname, ip, rs), "", 600, 500);
     c->SetLeftMargin(0.14);
     c->SetBottomMargin(0.13);
     c->SetTopMargin(0.06);
@@ -128,7 +130,7 @@ void draw_jer_fine(int ic = 0)
     hf[ip]->Draw("hist");
 
     if (g_ok[ip]) {
-      TF1* fgaus = hf[ip]->GetFunction(Form("fgf_%s_%d", cname, ip));
+      TF1* fgaus = hf[ip]->GetFunction(Form("fgf_%s_%d_%s", cname, ip, rs));
       if (fgaus) {
         fgaus->SetLineColor(kRed + 1);
         fgaus->SetLineWidth(2);
@@ -149,15 +151,12 @@ void draw_jer_fine(int ic = 0)
     drawText("|#eta_{jet}| < 0.7",                kFineBin_LabelX, kFineBin_LabelY - kFineBin_LabelDY*4, kBlack, 15);
     drawText(cent_label(ic),                       kFineBin_LabelX, kFineBin_LabelY - kFineBin_LabelDY*5, kBlack, 15);
 
-    c->SaveAs(Form("plots_jer/fits/finebinfit_%s/jer_finefit_%s_pt%d.pdf",cname, cname, ptlo));
+    c->SaveAs(Form("plots_jer/%s/fits/finebinfit_%s/jer_finefit_%s_pt%d.pdf", rs, cname, cname, ptlo));
     delete c;
   }
 
-  // ── save σ_rel lookup TH1D ───────────────────────────────────────────────
-  // σ_rel[ip] = g_sig[ip] / g_mean[ip]  (relative JER, dimensionless)
-  // bin i corresponds to pt_truth in [kFinePtLo+i, kFinePtLo+i+1) GeV
   TH1D* h_jer_sigma_rel = new TH1D(
-      Form("h_jer_sigma_rel_%s", cname),
+      Form("h_jer_sigma_rel_%s_%s", cname, rs),
       ";p_{T}^{truth} [GeV];#sigma_{rel} = #sigma / #mu",
       kNFineBins, kFinePtLo, kFinePtLo + kNFineBins);
   h_jer_sigma_rel->SetDirectory(nullptr);
@@ -170,7 +169,6 @@ void draw_jer_fine(int ic = 0)
     h_jer_sigma_rel->SetBinError(ip + 1, sigma_rel_err);
   }
 
-  // append to jer_lookup.root (one entry per centrality)
   TFile* flook = TFile::Open("jer_lookup.root", "UPDATE");
   if (flook && !flook->IsZombie()) {
     h_jer_sigma_rel->Write(h_jer_sigma_rel->GetName(), TObject::kOverwrite);
@@ -181,7 +179,7 @@ void draw_jer_fine(int ic = 0)
     std::cerr << "draw_jer_fine: could not open jer_lookup.root for writing" << std::endl;
   }
 
-  std::cout << "draw_jer_fine: done ic=" << ic << " (" << cname << ")" << std::endl;
+  std::cout << "draw_jer_fine: done ic=" << ic << " (" << cname << ") r=" << r << " (" << rs << ")" << std::endl;
 
   // Remove ACLiC build artifacts
   gSystem->Exec("rm -f draw_jer_fine_cc.so draw_jer_fine_cc.d draw_jer_fine_cc_ACLiC_dict_rdict.pcm");

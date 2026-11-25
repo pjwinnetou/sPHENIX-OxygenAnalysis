@@ -17,6 +17,7 @@
 #include "/sphenix/user/jpark4/Utility/Style_jaebeom.h"
 #include "../../Headers/basicplotutils.h"
 #include "../../Headers/analysiscuts.h"
+#include "../../Headers/jettreesetup.h"
 #include <map>
 
 void drawBasicHistsJet(bool isMC=false, bool isMB=false, bool applyDijetCut=true, bool applyEmcalFracCut=false,
@@ -27,7 +28,6 @@ void drawBasicHistsJet(bool isMC=false, bool isMB=false, bool applyDijetCut=true
   const int n_timing_frac_pt_bins = sizeof(timing_frac_pt_bins)/sizeof(double) - 1;
   const int timing_mbd_rebin_by_ptbin_dijet[]    = {4, 4, 5, 8, 10, 20};
   const int timing_mbd_rebin_by_ptbin_nodijet[]  = {4, 4, 5, 5, 5, 5};
-  // emcalfrac: 100 bins [0,1] → rebin more aggressively at high pT where stats are low
   const int emcalfrac_rebin_by_ptbin_dijet[]     = {2, 2, 4, 5, 10, 10};
   const int emcalfrac_rebin_by_ptbin_nodijet[]   = {2, 2, 4, 5, 10, 10};
   const int* emcalfrac_rebin_by_ptbin = applyDijetCut ? emcalfrac_rebin_by_ptbin_dijet
@@ -40,10 +40,10 @@ void drawBasicHistsJet(bool isMC=false, bool isMB=false, bool applyDijetCut=true
       ? Form("%s + %s", applyDijetCut ? "Dijet cut" : "No dijet cut", emcal_frac_label.c_str())
       : (applyDijetCut ? "Dijet cut" : "No dijet cut");
   const float plot_jet_pt_cut = isMB ? jet_lead_pt_cut_MBtrig : jet_lead_pt_cut_jettrig;
-  const std::string plotdir = Form("plots_jets_dijet%d%s%s", applyDijetCut,
+  const std::string plotdir_base = Form("plots_jets_dijet%d%s%s", applyDijetCut,
                                    applyEmcalFracCut ? "_emfraccut" : "",
                                    applyTimeShiftCorrection ? "" : "_notimeshift");
-  gSystem->mkdir(plotdir.c_str(), true);
+  gSystem->mkdir(plotdir_base.c_str(), true);
 
   TFile *f = TFile::Open(Form("../histjet_isMC%d_isMB%d_dijet%d%s%s.root", isMC, isMB, applyDijetCut,
                               applyEmcalFracCut ? "_emfraccut" : "",
@@ -67,6 +67,12 @@ void drawBasicHistsJet(bool isMC=false, bool isMB=false, bool applyDijetCut=true
     }
   }
 
+  // Multi-R scope: per-R output subdirs + per-R hist reads
+  for (int r_idx = 0; r_idx < kNR; ++r_idx) {
+  const char* rs = kJetRSuffix[r_idx];
+  const std::string plotdir = plotdir_base + "/" + std::string(rs);
+  gSystem->mkdir(plotdir.c_str(), true);
+
   TH1D *h_vz = (TH1D*)f->Get("h_vz");
   TH1D *h_mbd_chargesum = (TH1D*)f->Get("h_mbd_charge_sum");
   TH1D *h_mbd_meantime = (TH1D*)f->Get("h_mbd_mean_time");
@@ -74,54 +80,28 @@ void drawBasicHistsJet(bool isMC=false, bool isMB=false, bool applyDijetCut=true
   TGraph *g_mbd_charge_sum_bkgrm_fraction_central_vs_run = (TGraph*)f->Get("g_mbd_charge_sum_bkgrm_fraction_central_vs_run");
   TH2D *h_mbd_chargesum_vs_centbin = (TH2D*)f->Get("h_mbd_charge_sum_vs_centbin");
 
-  TH1D *h_jet_time = (TH1D*)f->Get("h_jet_time");
-  if(!h_jet_time) { std::cerr << "Error: h_jet_time not found in file!" << std::endl; return; } 
-  TH1D *h_jet_pt = (TH1D*)f->Get("h_jet_pt");
-  TH2D *h_jet_pt_vs_e = (TH2D*)f->Get("h_jet_pt_vs_e");
-  TH1D *h_jet_eta = (TH1D*)f->Get("h_jet_eta");
-  TH1D *h_jet_phi = (TH1D*)f->Get("h_jet_phi");
-  TH2D *h_jet_eta_phi = (TH2D*)f->Get("h_jet_eta_phi");
-  TH2D *h_jet_time_vs_mbd_time = (TH2D*)f->Get("h_jet_time_vs_mbd_time");
-  TH2D *h_jet_time_vs_mbd_time_bkgrm = (TH2D*)f->Get("h_jet_time_vs_mbd_time_bkgrm");
-  TH1D *h_jet_mbd_time = (TH1D*)f->Get("h_jet_mbd_time");
-
-  TH1D *h_jet_time_bkgrm = (TH1D*)f->Get("h_jet_time_bkgrm");
-  h_jet_time_bkgrm->Scale(1./h_jet_time_bkgrm->Integral());
-
-  TH2D *h_jet_time_bkgrm_vs_run = (TH2D*)f->Get("h_jet_time_bkgrm_vs_run");
-  TH1D *h_jet_pt_bkgrm = (TH1D*)f->Get("h_jet_pt_bkgrm");
-  TH1D *h_jet_pt_bkgrm_timecut = (TH1D*)f->Get("h_jet_pt_bkgrm_timecut");
-
-  TH2D *h_jet_eta_phi_bkgrm = (TH2D*)f->Get("h_jet_eta_phi_bkgrm");
-  TH1D *h_jet_pt_bkgrm_lowtime = (TH1D*)f->Get("h_jet_pt_bkgrm_lowtime");
-  TH2D *h_jet_eta_phi_bkgrm_lowtime = (TH2D*)f->Get("h_jet_eta_phi_bkgrm_lowtime");
-
-  TH1D *h_sub_jet_time = (TH1D*)f->Get("h_sub_jet_time");
-  TH1D *h_sub_jet_mbd_time = (TH1D*)f->Get("h_sub_jet_mbd_time");
-  TH1D *h_sub_jet_mbd_time_emcalfracgt015 = (TH1D*)f->Get("h_sub_jet_mbd_time_emcalfracgt015");
-  TH1D *h_sub_jet_mbd_time_pt40_nodijet = (TH1D*)f->Get("h_sub_jet_mbd_time_pt40_nodijet");
-  TH1D *h_sub_jet_timing_frac_pt_denom = (TH1D*)f->Get("h_sub_jet_timing_frac_pt_denom");
-  TH1D *h_sub_jet_timing_frac_pt_num = (TH1D*)f->Get("h_sub_jet_timing_frac_pt_num");
-  TH1D *h_sub_jet_timing_frac_pt_denom_emcalfracgt015 = (TH1D*)f->Get("h_sub_jet_timing_frac_pt_denom_emcalfracgt015");
-  TH1D *h_sub_jet_timing_frac_pt_num_emcalfracgt015 = (TH1D*)f->Get("h_sub_jet_timing_frac_pt_num_emcalfracgt015");
-  TH1D *h_sub_jet_time_bkgrm = (TH1D*)f->Get("h_sub_jet_time_bkgrm");
-  TH1D *h_sub_jet_time_bkgrm_mbdtimecut = (TH1D*)f->Get("h_sub_jet_time_bkgrm_mbdtimecut");
-  TH1D *h_sub_jet_time_bkgrm_mbdtimeout = (TH1D*)f->Get("h_sub_jet_time_bkgrm_mbdtimeout");
-  TH1D *h_sub_jet_mbd_time_bkgrm_mbdtimecut = (TH1D*)f->Get("h_sub_jet_mbd_time_bkgrm_mbdtimecut");
-  TH1D *h_sub_jet_mbd_time_bkgrm_mbdtimeout = (TH1D*)f->Get("h_sub_jet_mbd_time_bkgrm_mbdtimeout");
-  TH2D *h_sub_jet_time_bkgrm_vs_run = (TH2D*)f->Get("h_sub_jet_time_bkgrm_vs_run");
-  TH2D *h_sub_jet_time_vs_run = (TH2D*)f->Get("h_sub_jet_time_vs_run");
-  TH2D *h_sub_jet_time_dijet_vs_run = (TH2D*)f->Get("h_sub_jet_time_dijet_vs_run");
-  TH2D *h_sub_jet_time_sideband_vs_run = (TH2D*)f->Get("h_sub_jet_time_sideband_vs_run");
-  TH2D *h_sub_jet_time_sideband_low_vs_run = (TH2D*)f->Get("h_sub_jet_time_sideband_low_vs_run");
-  TH2D *h_sub_jet_time_sideband_high_vs_run = (TH2D*)f->Get("h_sub_jet_time_sideband_high_vs_run");
-  TH1D *h_sub_jet_pt_bkgrm = (TH1D*)f->Get("h_sub_jet_pt_bkgrm");
-  TH1D *h_sub_jet_pt_bkgrm_timecut = (TH1D*)f->Get("h_sub_jet_pt_bkgrm_timecut");
-  TH1D *h_sub_jet_pt_calib_bkgrm_timecut = (TH1D*)f->Get("h_sub_jet_pt_calib_bkgrm_timecut");
-  TH2D *h_sub_jet_eta_phi_bkgrm = (TH2D*)f->Get("h_sub_jet_eta_phi_bkgrm");
-  TGraphErrors *g_sub_jet_time_mean_vs_run = (TGraphErrors*)f->Get("g_sub_jet_time_mean_vs_run");
-  TGraphErrors *g_sub_jet_time_mean_dijet_vs_run = (TGraphErrors*)f->Get("g_sub_jet_time_mean_dijet_vs_run");
-  TGraphErrors *g_sub_jet_time_fraction_sideband_vs_run = (TGraphErrors*)f->Get("g_sub_jet_time_fraction_sideband_vs_run");
+  TH1D *h_sub_jet_time = (TH1D*)f->Get(Form("h_sub_jet_time_%s", rs));
+  TH1D *h_sub_jet_mbd_time = (TH1D*)f->Get(Form("h_sub_jet_mbd_time_%s", rs));
+  TH1D *h_sub_jet_mbd_time_emcalfracgt015 = (TH1D*)f->Get(Form("h_sub_jet_mbd_time_emcalfracgt015_%s", rs));
+  TH1D *h_sub_jet_mbd_time_pt40_nodijet = (TH1D*)f->Get(Form("h_sub_jet_mbd_time_pt40_nodijet_%s", rs));
+  TH1D *h_sub_jet_timing_frac_pt_denom = (TH1D*)f->Get(Form("h_sub_jet_timing_frac_pt_denom_%s", rs));
+  TH1D *h_sub_jet_timing_frac_pt_num = (TH1D*)f->Get(Form("h_sub_jet_timing_frac_pt_num_%s", rs));
+  TH1D *h_sub_jet_timing_frac_pt_denom_emcalfracgt015 = (TH1D*)f->Get(Form("h_sub_jet_timing_frac_pt_denom_emcalfracgt015_%s", rs));
+  TH1D *h_sub_jet_timing_frac_pt_num_emcalfracgt015 = (TH1D*)f->Get(Form("h_sub_jet_timing_frac_pt_num_emcalfracgt015_%s", rs));
+  TH1D *h_sub_jet_time_bkgrm = (TH1D*)f->Get(Form("h_sub_jet_time_bkgrm_%s", rs));
+  TH1D *h_sub_jet_time_bkgrm_mbdtimecut = (TH1D*)f->Get(Form("h_sub_jet_time_bkgrm_mbdtimecut_%s", rs));
+  TH1D *h_sub_jet_time_bkgrm_mbdtimeout = (TH1D*)f->Get(Form("h_sub_jet_time_bkgrm_mbdtimeout_%s", rs));
+  TH1D *h_sub_jet_mbd_time_bkgrm_mbdtimecut = (TH1D*)f->Get(Form("h_sub_jet_mbd_time_bkgrm_mbdtimecut_%s", rs));
+  TH1D *h_sub_jet_mbd_time_bkgrm_mbdtimeout = (TH1D*)f->Get(Form("h_sub_jet_mbd_time_bkgrm_mbdtimeout_%s", rs));
+  TH2D *h_sub_jet_time_vs_run = (TH2D*)f->Get(Form("h_sub_jet_time_vs_run_%s", rs));
+  TH2D *h_sub_jet_time_dijet_vs_run = (TH2D*)f->Get(Form("h_sub_jet_time_dijet_vs_run_%s", rs));
+  TH2D *h_sub_jet_time_sideband_vs_run = (TH2D*)f->Get(Form("h_sub_jet_time_sideband_vs_run_%s", rs));
+  TH2D *h_sub_jet_time_sideband_low_vs_run = (TH2D*)f->Get(Form("h_sub_jet_time_sideband_low_vs_run_%s", rs));
+  TH2D *h_sub_jet_time_sideband_high_vs_run = (TH2D*)f->Get(Form("h_sub_jet_time_sideband_high_vs_run_%s", rs));
+  TH1D *h_sub_jet_pt_bkgrm = (TH1D*)f->Get(Form("h_sub_jet_pt_bkgrm_%s", rs));
+  TH1D *h_sub_jet_pt_bkgrm_timecut = (TH1D*)f->Get(Form("h_sub_jet_pt_bkgrm_timecut_%s", rs));
+  TH1D *h_sub_jet_pt_calib_bkgrm_timecut = (TH1D*)f->Get(Form("h_sub_jet_pt_calib_bkgrm_timecut_%s", rs));
+  TH2D *h_sub_jet_eta_phi_bkgrm = (TH2D*)f->Get(Form("h_sub_jet_eta_phi_bkgrm_%s", rs));
   TH1D *h_sub_jet_time_cent[nCentBins];
   TH1D *h_sub_jet_mbd_time_cent[nCentBins];
   TH1D *h_sub_jet_mbd_time_emcalfracgt015_cent[nCentBins];
@@ -139,46 +119,40 @@ void drawBasicHistsJet(bool isMC=false, bool isMB=false, bool applyDijetCut=true
   TH1D *h_sub_jet_timing_frac_pt_denom_emcalfracgt015_cent[nCentBins];
   TH1D *h_sub_jet_timing_frac_pt_num_emcalfracgt015_cent[nCentBins];
 
-  TH1D *h_jet_pt_cent[nCentBins];
-  TH1D *h_jet_pt_calib_cent[nCentBins];
   TH1D *h_sub_jet_pt_cent[nCentBins];
   TH1D *h_sub_jet_pt_calib_cent[nCentBins];
-  TH1D *h_sub_jet_pt_calib_cent_all = (TH1D*)f->Get("h_sub_jet_pt_calib_cent_all");
-  TH1D *h_sub_jet_pt_calib_fine_cent_all = (TH1D*)f->Get("h_sub_jet_pt_calib_fine_cent_all");
+  TH1D *h_sub_jet_pt_calib_cent_all = (TH1D*)f->Get(Form("h_sub_jet_pt_calib_cent_all_%s", rs));
+  TH1D *h_sub_jet_pt_calib_fine_cent_all = (TH1D*)f->Get(Form("h_sub_jet_pt_calib_fine_cent_all_%s", rs));
   TH1D *h_sub_jet_pt_calib_fine_cent[nCentBins];
   for(int ipt = 0; ipt < n_timing_frac_pt_bins; ++ipt){
-      h_sub_jet_mbd_time_nodijet_ptbin[ipt] = (TH1D*)f->Get(Form("h_sub_jet_mbd_time_nodijet_ptbin_%d", ipt));
+      h_sub_jet_mbd_time_nodijet_ptbin[ipt] = (TH1D*)f->Get(Form("h_sub_jet_mbd_time_nodijet_ptbin_%d_%s", ipt, rs));
       h_sub_jet_mbd_time_lowemfraconly_ptbin[ipt] =
-        (TH1D*)f_lowemfrac_source->Get(Form("h_sub_jet_mbd_time_lowemfraconly_ptbin_%d", ipt));
-      h_sub_jet_emcalfrac_ptbin[ipt] = (TH1D*)f->Get(Form("h_sub_jet_emcalfrac_ptbin_%d", ipt));
-      h_sub_jet_emcalfrac_timecut_ptbin[ipt] = (TH1D*)f->Get(Form("h_sub_jet_emcalfrac_timecut_ptbin_%d", ipt));
+        (TH1D*)f_lowemfrac_source->Get(Form("h_sub_jet_mbd_time_lowemfraconly_ptbin_%d_%s", ipt, rs));
+      h_sub_jet_emcalfrac_ptbin[ipt] = (TH1D*)f->Get(Form("h_sub_jet_emcalfrac_ptbin_%d_%s", ipt, rs));
+      h_sub_jet_emcalfrac_timecut_ptbin[ipt] = (TH1D*)f->Get(Form("h_sub_jet_emcalfrac_timecut_ptbin_%d_%s", ipt, rs));
       for(int ic = 0; ic < nCentBins; ++ic){
           h_sub_jet_mbd_time_nodijet_ptbin_cent[ipt][ic] =
-            (TH1D*)f->Get(Form("h_sub_jet_mbd_time_nodijet_ptbin_%d_cent_%d", ipt, ic));
+            (TH1D*)f->Get(Form("h_sub_jet_mbd_time_nodijet_ptbin_%d_cent_%d_%s", ipt, ic, rs));
           h_sub_jet_mbd_time_lowemfraconly_ptbin_cent[ipt][ic] =
-            (TH1D*)f_lowemfrac_source->Get(Form("h_sub_jet_mbd_time_lowemfraconly_ptbin_%d_cent_%d", ipt, ic));
+            (TH1D*)f_lowemfrac_source->Get(Form("h_sub_jet_mbd_time_lowemfraconly_ptbin_%d_cent_%d_%s", ipt, ic, rs));
           h_sub_jet_emcalfrac_ptbin_cent[ipt][ic] =
-            (TH1D*)f->Get(Form("h_sub_jet_emcalfrac_ptbin_%d_cent_%d", ipt, ic));
+            (TH1D*)f->Get(Form("h_sub_jet_emcalfrac_ptbin_%d_cent_%d_%s", ipt, ic, rs));
           h_sub_jet_emcalfrac_timecut_ptbin_cent[ipt][ic] =
-            (TH1D*)f->Get(Form("h_sub_jet_emcalfrac_timecut_ptbin_%d_cent_%d", ipt, ic));
+            (TH1D*)f->Get(Form("h_sub_jet_emcalfrac_timecut_ptbin_%d_cent_%d_%s", ipt, ic, rs));
       }
   }
   for(int i=0; i<nCentBins; i++){
-      h_sub_jet_time_cent[i] = (TH1D*)f->Get(Form("h_sub_jet_time_cent_%d", i));
-      h_sub_jet_mbd_time_cent[i] = (TH1D*)f->Get(Form("h_sub_jet_mbd_time_cent_%d", i));
-      h_sub_jet_mbd_time_emcalfracgt015_cent[i] = (TH1D*)f->Get(Form("h_sub_jet_mbd_time_emcalfracgt015_cent_%d", i));
-      h_sub_jet_mbd_time_pt40_nodijet_cent[i] = (TH1D*)f->Get(Form("h_sub_jet_mbd_time_pt40_nodijet_cent_%d", i));
-      h_sub_jet_timing_frac_pt_denom_cent[i] = (TH1D*)f->Get(Form("h_sub_jet_timing_frac_pt_denom_cent_%d", i));
-      h_sub_jet_timing_frac_pt_num_cent[i] = (TH1D*)f->Get(Form("h_sub_jet_timing_frac_pt_num_cent_%d", i));
-      h_sub_jet_timing_frac_pt_denom_emcalfracgt015_cent[i] = (TH1D*)f->Get(Form("h_sub_jet_timing_frac_pt_denom_emcalfracgt015_cent_%d", i));
-      h_sub_jet_timing_frac_pt_num_emcalfracgt015_cent[i] = (TH1D*)f->Get(Form("h_sub_jet_timing_frac_pt_num_emcalfracgt015_cent_%d", i));
-      h_jet_pt_cent[i] = (TH1D*)f->Get(Form("h_jet_pt_cent_%d", i));
-      h_jet_pt_calib_cent[i] = (TH1D*)f->Get(Form("h_jet_pt_calib_cent_%d", i));
-      h_sub_jet_pt_cent[i] = (TH1D*)f->Get(Form("h_sub_jet_pt_cent_%d", i));
-      h_sub_jet_pt_calib_cent[i] = (TH1D*)f->Get(Form("h_sub_jet_pt_calib_cent_%d", i));
-      h_sub_jet_pt_calib_fine_cent[i] = (TH1D*)f->Get(Form("h_sub_jet_pt_calib_fine_cent_%d", i));
-      h_jet_pt_cent[i]->Sumw2();
-      h_jet_pt_calib_cent[i]->Sumw2();
+      h_sub_jet_time_cent[i] = (TH1D*)f->Get(Form("h_sub_jet_time_cent_%d_%s", i, rs));
+      h_sub_jet_mbd_time_cent[i] = (TH1D*)f->Get(Form("h_sub_jet_mbd_time_cent_%d_%s", i, rs));
+      h_sub_jet_mbd_time_emcalfracgt015_cent[i] = (TH1D*)f->Get(Form("h_sub_jet_mbd_time_emcalfracgt015_cent_%d_%s", i, rs));
+      h_sub_jet_mbd_time_pt40_nodijet_cent[i] = (TH1D*)f->Get(Form("h_sub_jet_mbd_time_pt40_nodijet_cent_%d_%s", i, rs));
+      h_sub_jet_timing_frac_pt_denom_cent[i] = (TH1D*)f->Get(Form("h_sub_jet_timing_frac_pt_denom_cent_%d_%s", i, rs));
+      h_sub_jet_timing_frac_pt_num_cent[i] = (TH1D*)f->Get(Form("h_sub_jet_timing_frac_pt_num_cent_%d_%s", i, rs));
+      h_sub_jet_timing_frac_pt_denom_emcalfracgt015_cent[i] = (TH1D*)f->Get(Form("h_sub_jet_timing_frac_pt_denom_emcalfracgt015_cent_%d_%s", i, rs));
+      h_sub_jet_timing_frac_pt_num_emcalfracgt015_cent[i] = (TH1D*)f->Get(Form("h_sub_jet_timing_frac_pt_num_emcalfracgt015_cent_%d_%s", i, rs));
+      h_sub_jet_pt_cent[i] = (TH1D*)f->Get(Form("h_sub_jet_pt_cent_%d_%s", i, rs));
+      h_sub_jet_pt_calib_cent[i] = (TH1D*)f->Get(Form("h_sub_jet_pt_calib_cent_%d_%s", i, rs));
+      h_sub_jet_pt_calib_fine_cent[i] = (TH1D*)f->Get(Form("h_sub_jet_pt_calib_fine_cent_%d_%s", i, rs));
       h_sub_jet_pt_cent[i]->Sumw2();
       h_sub_jet_pt_calib_cent[i]->Sumw2();
       if(h_sub_jet_time_cent[i]) h_sub_jet_time_cent[i]->Sumw2();
@@ -457,22 +431,6 @@ void drawBasicHistsJet(bool isMC=false, bool isMB=false, bool applyDijetCut=true
   TCanvas* c_vz = make1Dcanvasnocut(h_vz, "v_{z} (cm)");
   TCanvas* c_mbd_chargesum = make1Dcanvas(h_mbd_chargesum, "MBD charge sum",true,false,false,false);
   TCanvas* c_mbd_meantime = make1Dcanvas(h_mbd_meantime, "MBD mean time (ns)",true,false,false,false);
-  TCanvas* c_jet_time = make1Dcanvas(h_jet_time, "Jet time (ns)",true);
-  TCanvas* c_jet_pt = make1Dcanvas(h_jet_pt, "Jet p_{T} (GeV)",true);
-  TCanvas* c_jet_eta = make1Dcanvas(h_jet_eta, "Jet #eta");
-  TCanvas* c_jet_phi = make1Dcanvas(h_jet_phi, "Jet #phi");
-  TCanvas *c_jet_mbd_time = make1Dcanvas(h_jet_mbd_time, "Jet MBD time (ns)",true);
-  TCanvas *c_jet_time_bkgrm = make1Dcanvasbkgrm(h_jet_time_bkgrm, "Jet time (ns)",true);
-  c_jet_time_bkgrm->cd();
-  h_jet_time_bkgrm->GetYaxis()->SetTitle("Normalized counts");
-//  h_jet_time_bkgrm->GetXaxis()->SetRangeUser(-15,15);
-  c_jet_time_bkgrm->SaveAs(Form("%s/%s_isMB%d.pdf", plotdir.c_str(), c_jet_time_bkgrm->GetName(), isMB));
-  TCanvas* c_jet_pt_bkgrm_timecut = make1Dcanvasbkgrm(h_jet_pt_bkgrm_timecut, "Jet p_{T} (GeV)",true);
-  c_jet_pt_bkgrm_timecut->cd();
-  drawText(CorrTimingCutLabel().c_str(),xposbkgrm,ypos-ydiff*5,1,14);
-  c_jet_pt_bkgrm_timecut->SaveAs(Form("%s/%s_isMB%d.pdf", plotdir.c_str(), c_jet_pt_bkgrm_timecut->GetName(), isMB));
-
-  TCanvas *c_jet_pt_bkgrm = make1Dcanvasbkgrm(h_jet_pt_bkgrm, "Jet p_{T} (GeV)",true);
   TCanvas* c_sub_jet_pt_bkgrm = make1Dcanvasbkgrm(h_sub_jet_pt_bkgrm, "Jet p_{T} (GeV)",true);
   TCanvas *c_sub_jet_time_bkgrm = make1Dcanvasbkgrm(h_sub_jet_time_bkgrm, "Jet time (ns)",true);
   TCanvas *c_sub_jet_time_bkgrm_mbdtimecut = make1Dcanvasbkgrm(h_sub_jet_time_bkgrm_mbdtimecut, "Jet time (ns)",true);
@@ -906,15 +864,11 @@ void drawBasicHistsJet(bool isMC=false, bool isMB=false, bool applyDijetCut=true
     }
   }
 
-  // Corrected MBD-time overlay (per-jet EMCal-frac timing shift applied at fill time).
-  // Native binning is 400 bins over [-40, 40] (0.2 ns/bin) so we can use a finer rebin.
   if(applyTimeShiftCorrection){
-    // Native: 400 bins over [-40, 40] = 0.2 ns/bin. Final bin width = 0.2 * rebin ns.
-    // Sized so per-bin stats are similar to the existing raw overlay but ~2.5x finer bins.
     const int timing_mbd_corrected_rebin_by_ptbin_dijet[]   = {2, 2, 4, 4, 5, 20};
     const int timing_mbd_corrected_rebin_by_ptbin_nodijet[] = {2, 2, 2, 2, 2, 4};
     for(int ipt = 0; ipt < n_timing_frac_pt_bins; ++ipt){
-      TH1D* h_all = (TH1D*)f->Get(Form("h_sub_jet_mbd_time_corrected_nodijet_ptbin_%d", ipt));
+      TH1D* h_all = (TH1D*)f->Get(Form("h_sub_jet_mbd_time_corrected_nodijet_ptbin_%d_%s", ipt, rs));
       if(!h_all) continue;
       TCanvas *c_corr =
         new TCanvas(Form("c_sub_jet_mbd_time_cent_overlay_%s_ptbin_%d_corrected",
@@ -952,7 +906,7 @@ void drawBasicHistsJet(bool isMC=false, bool isMB=false, bool applyDijetCut=true
       TH1D* h_corr_cent_norm[nCentBins];
       for(int ic = 0; ic < nCentBins; ++ic){
         h_corr_cent_norm[ic] = nullptr;
-        TH1D* h_in = (TH1D*)f->Get(Form("h_sub_jet_mbd_time_corrected_nodijet_ptbin_%d_cent_%d", ipt, ic));
+        TH1D* h_in = (TH1D*)f->Get(Form("h_sub_jet_mbd_time_corrected_nodijet_ptbin_%d_cent_%d_%s", ipt, ic, rs));
         if(!h_in) continue;
         h_corr_cent_norm[ic] = (TH1D*)h_in->Clone(
           Form("h_sub_jet_mbd_time_corrected_nodijet_ptbin_%d_cent_norm_%d", ipt, ic));
@@ -1531,137 +1485,7 @@ void drawBasicHistsJet(bool isMC=false, bool isMB=false, bool applyDijetCut=true
   drawText("anti-k_{t} R=0.4",xpos2d,ypos2d-ydiff2d*2,1,14);
   c_mbd_chargesum_vs_centbin->SaveAs(Form("%s/c_mbd_chargesum_vs_centbin_isMB%d.pdf", plotdir.c_str(), isMB));
 
-  TCanvas* c_jet_eta_phi = new TCanvas("c_jet_eta_phi", "", 600, 500);
-  c_jet_eta_phi->cd();
-  c_jet_eta_phi->SetLogz();
-  c_jet_eta_phi->SetTicks(1,1);
-  c_jet_eta_phi->SetLeftMargin(0.10);
-  c_jet_eta_phi->SetRightMargin(0.15);
-  c_jet_eta_phi->SetTopMargin(0.12);
-  c_jet_eta_phi->SetBottomMargin(0.10);
-  h_jet_eta_phi->Draw("colz");
-  h_jet_eta_phi->GetXaxis()->SetTitle("Jet #eta");
-  h_jet_eta_phi->GetYaxis()->SetTitle("Jet #phi");
-  h_jet_eta_phi->GetXaxis()->CenterTitle();
-  h_jet_eta_phi->GetYaxis()->CenterTitle();
-  drawText("#bf{#it{sPHENIX}} Internal",sphenixposx2d, sphenixposy2d,1,22);
-  drawText("O+O #kern[-0.34]{#sqrt{s_{NN}}} = 200 GeV", sphenixposx2d+sphenix_xdiff, sphenixposy2d,1,22);
-  drawText(Form("%s", trigger_str.c_str()), xpos2d,ypos2d,1,14);
-  drawText(Form("|v_{z}| < %.f cm", vzcut), xpos2d,ypos2d-ydiff2d,1,14);
-  drawText("anti-k_{t} R=0.4",xpos2d,ypos2d-ydiff2d*2,1,14);
-  c_jet_eta_phi->SaveAs(Form("%s/c_jet_eta_phi_isMB%d.pdf", plotdir.c_str(), isMB));
-
-  TCanvas* c_jet_pt_e = new TCanvas("c_jet_pt_e", "", 600, 500);
-  c_jet_pt_e->cd();
-  c_jet_pt_e->SetLogz();
-  c_jet_pt_e->SetTicks(1,1);
-  c_jet_pt_e->SetLeftMargin(0.10);
-  c_jet_pt_e->SetRightMargin(0.15);
-  c_jet_pt_e->SetTopMargin(0.12);
-  c_jet_pt_e->SetBottomMargin(0.10);
-  h_jet_pt_vs_e->Draw("colz");
-  h_jet_pt_vs_e->GetXaxis()->SetTitle("p_{T}^{jet} [GeV]");
-  h_jet_pt_vs_e->GetYaxis()->SetTitle("E^{jet} [GeV]");
-  h_jet_pt_vs_e->GetXaxis()->CenterTitle();
-  h_jet_pt_vs_e->GetYaxis()->CenterTitle();
-  drawText("#bf{#it{sPHENIX}} Internal",sphenixposx2d, sphenixposy2d,1,22);
-  drawText("O+O #kern[-0.34]{#sqrt{s_{NN}}} = 200 GeV", sphenixposx2d+sphenix_xdiff, sphenixposy2d,1,22);
-  drawText(Form("%s", trigger_str.c_str()), xpos2d,ypos2d,1,14);
-  drawText(Form("|v_{z}| < %.f cm", vzcut), xpos2d,ypos2d-ydiff2d,1,14);
-  drawText(Form("p_{T}^{jet} > %g GeV",plot_jet_pt_cut),xpos2d,ypos2d-ydiff2d*2,1,14);
-  drawText("anti-k_{t} R=0.4",xpos2d,ypos2d-ydiff2d*3,1,14);
-  c_jet_pt_e->SaveAs(Form("%s/c_jet_pt_e_isMB%d.pdf", plotdir.c_str(), isMB));
-
-  TCanvas* c_jet_time_vs_mbd_time = new TCanvas("c_jet_time_vs_mbd_time", "", 600, 500);
-  c_jet_time_vs_mbd_time->cd();
-  c_jet_time_vs_mbd_time->SetLogz();
-  c_jet_time_vs_mbd_time->SetTicks(1,1);
-  c_jet_time_vs_mbd_time->SetLeftMargin(0.10);
-  c_jet_time_vs_mbd_time->SetRightMargin(0.15);
-  c_jet_time_vs_mbd_time->SetTopMargin(0.12);
-  c_jet_time_vs_mbd_time->SetBottomMargin(0.10);
-  h_jet_time_vs_mbd_time->Draw("colz");
-  h_jet_time_vs_mbd_time->GetXaxis()->SetTitle("Mean MBD time (ns)");
-  h_jet_time_vs_mbd_time->GetYaxis()->SetTitle("Jet time (ns)");
-  h_jet_time_vs_mbd_time->GetXaxis()->CenterTitle();
-  h_jet_time_vs_mbd_time->GetYaxis()->CenterTitle();
-  drawText("#bf{#it{sPHENIX}} Internal",sphenixposx2d, sphenixposy2d,1,22);
-  drawText("O+O #kern[-0.34]{#sqrt{s_{NN}}} = 200 GeV", sphenixposx2d+sphenix_xdiff, sphenixposy2d,1,22);
-  drawText(Form("%s", trigger_str.c_str()), xpos2d,ypos2d,1,14);
-  drawText(Form("|v_{z}| < %.f cm", vzcut), xpos2d,ypos2d-ydiff2d,1,14);
-  drawText("anti-k_{t} R=0.4",xpos2d,ypos2d-ydiff2d*2,1,14);
-  c_jet_time_vs_mbd_time->SaveAs(Form("%s/c_jet_time_vs_mbd_time_isMB%d.pdf", plotdir.c_str(), isMB));
-
-  TCanvas* c_jet_time_vs_mbd_time_bkgrm = new TCanvas("c_jet_time_vs_mbd_time_bkgrm", "", 600, 500);
-  c_jet_time_vs_mbd_time_bkgrm->cd();
-  c_jet_time_vs_mbd_time_bkgrm->SetLogz();
-  c_jet_time_vs_mbd_time_bkgrm->SetTicks(1,1);
-  c_jet_time_vs_mbd_time_bkgrm->SetLeftMargin(0.10);
-  c_jet_time_vs_mbd_time_bkgrm->SetRightMargin(0.15);
-  c_jet_time_vs_mbd_time_bkgrm->SetTopMargin(0.12);
-  c_jet_time_vs_mbd_time_bkgrm->SetBottomMargin(0.10);
-  h_jet_time_vs_mbd_time_bkgrm->Draw("colz");
-  h_jet_time_vs_mbd_time_bkgrm->GetXaxis()->SetTitle("Mean MBD time (ns)");
-  h_jet_time_vs_mbd_time_bkgrm->GetYaxis()->SetTitle("Jet time (ns)");
-  h_jet_time_vs_mbd_time_bkgrm->GetXaxis()->CenterTitle();
-  h_jet_time_vs_mbd_time_bkgrm->GetYaxis()->CenterTitle();
-  drawText("#bf{#it{sPHENIX}} Internal",sphenixposx2d, sphenixposy2d,1,22);
-  drawText("O+O #kern[-0.34]{#sqrt{s_{NN}}} = 200 GeV", sphenixposx2d+sphenix_xdiff, sphenixposy2d,1,22);
-  drawText(Form("%s", trigger_str.c_str()), xpos2d,ypos2d,1,14);
-  drawText(Form("|v_{z}| < %.f cm", vzcut), xpos2d,ypos2d-ydiff2d,1,14);
-  drawText("anti-k_{t} R=0.4",xpos2d,ypos2d-ydiff2d*2,1,14);
-  c_jet_time_vs_mbd_time_bkgrm->SaveAs(Form("%s/c_jet_time_vs_mbd_time_bkgrm_isMB%d.pdf", plotdir.c_str(), isMB));
-  
-  TCanvas *c_jet_eta_phi_bkgrm = new TCanvas("c_jet_eta_phi_bkgrm", "", 600, 500);
-  c_jet_eta_phi_bkgrm->cd();
-  c_jet_eta_phi_bkgrm->SetTicks(1,1);
-  c_jet_eta_phi_bkgrm->SetLeftMargin(0.10);
-  c_jet_eta_phi_bkgrm->SetRightMargin(0.15);
-  c_jet_eta_phi_bkgrm->SetTopMargin(0.12);
-  c_jet_eta_phi_bkgrm->SetBottomMargin(0.10);
-  c_jet_eta_phi_bkgrm->SetLogz();
-
-  h_jet_eta_phi_bkgrm->Draw("colz");
-  h_jet_eta_phi_bkgrm->GetXaxis()->SetTitle("Jet #eta");
-  h_jet_eta_phi_bkgrm->GetYaxis()->SetTitle("Jet #phi");
-  h_jet_eta_phi_bkgrm->GetXaxis()->CenterTitle();
-  h_jet_eta_phi_bkgrm->GetYaxis()->CenterTitle();
-  drawText("#bf{#it{sPHENIX}} Internal",sphenixposx2d, sphenixposy2d,1,22);
-  drawText("O+O #kern[-0.34]{#sqrt{s_{NN}}} = 200 GeV", sphenixposx2d+sphenix_xdiff, sphenixposy2d,1,22);
-  drawText(Form("%s", trigger_str.c_str()), xpos2d,ypos2d,1,14);
-  drawText(Form("|v_{z}| < %.f cm", vzcut), xpos2d,ypos2d-ydiff2d,1,14);
-  drawText("anti-k_{t} R=0.4",xpos2d,ypos2d-ydiff2d*2,1,14);
-  c_jet_eta_phi_bkgrm->SaveAs(Form("%s/c_jet_eta_phi_bkgrm_isMB%d.pdf", plotdir.c_str(), isMB));
-
   xpos2d = 0.55;
-  TCanvas* c_jet_time_bkgrm_vs_run = new TCanvas("c_jet_time_bkgrm_vs_run", "", 600, 500);
-  c_jet_time_bkgrm_vs_run->cd();
-  c_jet_time_bkgrm_vs_run->SetLogz();
-  c_jet_time_bkgrm_vs_run->SetTicks(1,1);
-  c_jet_time_bkgrm_vs_run->SetLeftMargin(0.10);
-  c_jet_time_bkgrm_vs_run->SetRightMargin(0.15);
-  c_jet_time_bkgrm_vs_run->SetTopMargin(0.12);
-  c_jet_time_bkgrm_vs_run->SetBottomMargin(0.10);
-  h_jet_time_bkgrm_vs_run->Draw("colz");
-  h_jet_time_bkgrm_vs_run->GetXaxis()->SetTitle("Run Number");
-  h_jet_time_bkgrm_vs_run->GetYaxis()->SetTitle("Jet time (ns)");
-  h_jet_time_bkgrm_vs_run->GetXaxis()->CenterTitle();
-  h_jet_time_bkgrm_vs_run->GetYaxis()->CenterTitle();
-  TProfile* prof_jet_time_bkgrm_vs_run = h_jet_time_bkgrm_vs_run->ProfileX("pfx",1,-1,"s");
-  prof_jet_time_bkgrm_vs_run->SetLineColor(kRed);
-  prof_jet_time_bkgrm_vs_run->SetMarkerColor(kRed);
-  prof_jet_time_bkgrm_vs_run->SetMarkerStyle(kFullCircle);
-  prof_jet_time_bkgrm_vs_run->Draw("same");
-
-  drawText("#bf{#it{sPHENIX}} Internal",sphenixposx2d, sphenixposy2d,1,22);
-  drawText("O+O #kern[-0.34]{#sqrt{s_{NN}}} = 200 GeV", sphenixposx2d+sphenix_xdiff, sphenixposy2d,1,22);
-  drawText(Form("%s", trigger_str.c_str()), xpos2d,ypos2d,1,14);
-  drawText(Form("|v_{z}| < %.f cm", vzcut), xpos2d,ypos2d-ydiff2d,1,14);
-  xpos2d -= 0.22;
-  drawText("anti-k_{t} R=0.4",xpos2d,ypos2d,1,14);
-  c_jet_time_bkgrm_vs_run->SaveAs(Form("%s/c_jet_time_bkgrm_vs_run_isMB%d.pdf", plotdir.c_str(), isMB));
-
-  xpos2d += 0.22;
   TCanvas* c_mbd_mean_time_vs_run = new TCanvas("c_mbd_mean_time_vs_run", "", 600, 500);
   c_mbd_mean_time_vs_run->cd();
   c_mbd_mean_time_vs_run->SetLogz();
@@ -1731,39 +1555,13 @@ void drawBasicHistsJet(bool isMC=false, bool isMB=false, bool applyDijetCut=true
       "c_sub_jet_time_mean_sideband_vs_run",
       "Mean subtracted jet time (ns)",
       "t > 20 ns or t < -30 ns");
-  TCanvas* c_sub_jet_time_fraction_sideband_vs_run = makeRunFractionCanvas(
-      g_sub_jet_time_fraction_sideband_vs_run,
-      "c_sub_jet_time_fraction_sideband_vs_run",
-      "Fraction of jets in timing sideband",
-      "t > 20 ns or t < -30 ns");
 
-  //---------------------------------------------------------------------
-  /*TCanvas* c_dphi = make1Dcanvas(h_dphi, "#Delta#phi(jet,cluster)",false);
-  
-  TCanvas* c_xjg = make1Dcanvas(h_xjg, "p_{T}^{cluster}/p_{T}^{jet}",false);
-  c_xjg->cd();
-  drawText("#Delta#phi(jet,cluster) > 7/8#pi",xpos,ypos-ydiff*4,1,14);
-  c_xjg->SaveAs("plots/c_xjg.pdf");
-
-  TCanvas* c_xjg_sub = make1Dcanvas(h_xjg_sub, "p_{T}^{cluster}/p_{T}^{jet}",false);
-  c_xjg_sub->cd();
-  drawText("#Delta#phi(jet,cluster) > 7/8#pi",xpos,ypos-ydiff*4,1,14);
-  c_xjg_sub->SaveAs("plots/c_xjg_sub.pdf");
-  */
-
-/*  double ncent = 166666.;
-  double nperi = 186193.;
-  double ncent_cut = 20220.;
-  double nperi_cut = 108025.;
-  */
   double ncollcent = 22.713861;
   double ncollperi = 2.7801237;
 
   xpos2d = 0.21;
   ypos2d = 0.87;
-  TH1D* h_rcp[nCentBins-1];
   TH1D* h_rcp_sub[nCentBins-1];
-  TH1D* h_rcp_calib[nCentBins-1];
   TH1D* h_rcp_sub_calib[nCentBins-1];
   double maxy = 1.6;
   double leg_rcp_x1 = 0.64;
@@ -1772,20 +1570,6 @@ void drawBasicHistsJet(bool isMC=false, bool isMB=false, bool applyDijetCut=true
   double leg_rcp_y2 = 0.78;
 
   for(int ic=0; ic<nCentBins-1; ic++){
-    h_rcp[ic]= (TH1D*) h_jet_pt_cent[ic]->Clone(Form("h_rcp_centbin%d", ic));
-    h_rcp[ic]->Sumw2();
-    h_rcp[ic]->Divide(h_jet_pt_cent[nCentBins-1]);
-    h_rcp[ic]->Scale(Ncoll[nCentBins-1]/Ncoll[ic]);
-    h_rcp[ic]->SetMarkerColor(color[ic]);
-    h_rcp[ic]->SetLineColor(color[ic]);
-    h_rcp[ic]->SetMarkerStyle(kFullCircle);
-    h_rcp[ic]->GetXaxis()->SetTitle("Uncalib. p_{T}^{jet} [GeV]");
-    h_rcp[ic]->GetYaxis()->SetTitle("R_{CP}");
-    h_rcp[ic]->GetXaxis()->CenterTitle();
-    h_rcp[ic]->GetYaxis()->CenterTitle();
-    h_rcp[ic]->SetMarkerStyle(kFullCircle);
-    h_rcp[ic]->GetYaxis()->SetRangeUser(0,maxy);
-
     h_rcp_sub[ic]= (TH1D*) h_sub_jet_pt_cent[ic]->Clone(Form("h_rcp_sub_centbin%d", ic));
     h_rcp_sub[ic]->Sumw2();
     h_rcp_sub[ic]->Divide(h_sub_jet_pt_cent[nCentBins-1]);
@@ -1799,20 +1583,6 @@ void drawBasicHistsJet(bool isMC=false, bool isMB=false, bool applyDijetCut=true
     h_rcp_sub[ic]->GetYaxis()->CenterTitle();
     h_rcp_sub[ic]->SetMarkerStyle(kFullCircle);
     h_rcp_sub[ic]->GetYaxis()->SetRangeUser(0,maxy);
-
-    h_rcp_calib[ic]= (TH1D*) h_jet_pt_calib_cent[ic]->Clone(Form("h_rcp_calib_centbin%d", ic));
-    h_rcp_calib[ic]->Sumw2();
-    h_rcp_calib[ic]->Divide(h_jet_pt_calib_cent[nCentBins-1]);
-    h_rcp_calib[ic]->Scale(Ncoll[nCentBins-1]/Ncoll[ic]);
-    h_rcp_calib[ic]->SetMarkerColor(color[ic]);
-    h_rcp_calib[ic]->SetLineColor(color[ic]);
-    h_rcp_calib[ic]->SetMarkerStyle(kFullCircle);
-    h_rcp_calib[ic]->GetXaxis()->SetTitle("Calib. p_{T}^{jet} [GeV]");
-    h_rcp_calib[ic]->GetYaxis()->SetTitle("R_{CP}");
-    h_rcp_calib[ic]->GetXaxis()->CenterTitle();
-    h_rcp_calib[ic]->GetYaxis()->CenterTitle();
-    h_rcp_calib[ic]->SetMarkerStyle(kFullCircle);
-    h_rcp_calib[ic]->GetYaxis()->SetRangeUser(0,maxy);
 
     h_rcp_sub_calib[ic]= (TH1D*) h_sub_jet_pt_calib_cent[ic]->Clone(Form("h_rcp_sub_calib_centbin%d", ic));
     h_rcp_sub_calib[ic]->Sumw2();
@@ -1829,64 +1599,6 @@ void drawBasicHistsJet(bool isMC=false, bool isMB=false, bool applyDijetCut=true
     h_rcp_sub_calib[ic]->GetYaxis()->SetRangeUser(0,maxy);
   } 
   
-  TCanvas *c_rcp = new TCanvas("c_rcp", "", 700, 600);
-  c_rcp->cd();
-  c_rcp->SetTicks(1,1);
-  c_rcp->SetLeftMargin(0.13);
-  c_rcp->SetRightMargin(0.05);
-  c_rcp->SetTopMargin(0.05);
-  c_rcp->SetBottomMargin(0.10);
-  c_rcp->cd();
-
-  TLegend *leg_rcp = new TLegend(leg_rcp_x1, leg_rcp_y1, leg_rcp_x2, leg_rcp_y2);
-  SetLegendStyle(leg_rcp);
-  leg_rcp->SetTextSize(0.028);
-  for(int ic=0; ic<nCentBins-1; ic++){
-    if(ic==0){
-      h_rcp[ic]->Draw("hist");
-    }
-    else{
-      h_rcp[ic]->Draw("hist same");
-    }
-    h_rcp[ic]->Draw("PE same");
-    leg_rcp->AddEntry(h_rcp[ic], Form("%s / %s", cent_str[ic].c_str(), cent_str[nCentBins-1].c_str()), "PE");
-  }
-  leg_rcp->Draw("same");
-  
-  drawText("#bf{#it{sPHENIX}} Internal",sphenixposx, sphenixposy,1,21);
-  drawText("O+O #kern[-0.34]{#sqrt{s_{NN}}} = 200 GeV", sphenixposx, sphenixposy-sphenix_ydiff,1,21);
-  drawText(Form("%s", trigger_str.c_str()), xpos2d,ypos2d,1,14);
-  drawText(Form("|v_{z}| < %.f cm", vzcut), xpos2d,ypos2d-ydiff2d,1,14);
-  drawText(Form("|#eta^{lead jet}| < %.1f",etacutbkgrm),xpos2d,ypos2d-ydiff2d*2,1,14);
-  c_rcp->SaveAs(Form("%s/c_rcp_isMB%d.pdf", plotdir.c_str(), isMB));
-
-  TCanvas *c_rcp_calib = new TCanvas("c_rcp_calib", "", 700, 600);
-  c_rcp_calib->cd();
-  c_rcp_calib->SetTicks(1,1);
-  c_rcp_calib->SetLeftMargin(0.13);
-  c_rcp_calib->SetRightMargin(0.05);
-  c_rcp_calib->SetTopMargin(0.05);
-  c_rcp_calib->SetBottomMargin(0.10);
-  c_rcp_calib->cd();
-
-  for(int ic=0; ic<nCentBins-1; ic++){
-    if(ic==0){
-      h_rcp_calib[ic]->Draw("hist");
-    }
-    else{
-      h_rcp_calib[ic]->Draw("hist same");
-    }
-    h_rcp_calib[ic]->Draw("PE same");
-  }
-  leg_rcp->Draw("same");
-  
-  drawText("#bf{#it{sPHENIX}} Internal",sphenixposx, sphenixposy,1,21);
-  drawText("O+O #kern[-0.34]{#sqrt{s_{NN}}} = 200 GeV", sphenixposx, sphenixposy-sphenix_ydiff,1,21);
-  drawText(Form("%s", trigger_str.c_str()), xpos2d,ypos2d,1,14);
-  drawText(Form("|v_{z}| < %.f cm", vzcut), xpos2d,ypos2d-ydiff2d,1,14);
-  drawText(Form("|#eta^{lead jet}| < %.1f",etacutbkgrm),xpos2d,ypos2d-ydiff2d*2,1,14);
-  c_rcp_calib->SaveAs(Form("%s/c_rcp_calib_isMB%d.pdf", plotdir.c_str(), isMB));
-
   TCanvas *c_rcp_sub = new TCanvas("c_rcp_sub", "", 700, 600);
   c_rcp_sub->cd();
   c_rcp_sub->SetTicks(1,1);
@@ -1895,6 +1607,9 @@ void drawBasicHistsJet(bool isMC=false, bool isMB=false, bool applyDijetCut=true
   c_rcp_sub->SetTopMargin(0.05);
   c_rcp_sub->SetBottomMargin(0.10);
   
+  TLegend *leg_rcp = new TLegend(leg_rcp_x1, leg_rcp_y1, leg_rcp_x2, leg_rcp_y2);
+  SetLegendStyle(leg_rcp);
+  leg_rcp->SetTextSize(0.028);
   for(int ic=0; ic<nCentBins-1; ic++){
     if(ic==0){
       h_rcp_sub[ic]->Draw("hist");
@@ -1903,6 +1618,7 @@ void drawBasicHistsJet(bool isMC=false, bool isMB=false, bool applyDijetCut=true
       h_rcp_sub[ic]->Draw("hist same");
     }
     h_rcp_sub[ic]->Draw("PE same");
+    leg_rcp->AddEntry(h_rcp_sub[ic], Form("%s / %s", cent_str[ic].c_str(), cent_str[nCentBins-1].c_str()), "PE");
   }
   leg_rcp->Draw("same");
   
@@ -1939,4 +1655,5 @@ void drawBasicHistsJet(bool isMC=false, bool isMB=false, bool applyDijetCut=true
   drawText(Form("|#eta^{lead jet}| < %.1f",etacutbkgrm),xpos2d,ypos2d-ydiff2d*2,1,14);
   c_rcp_sub_calib->SaveAs(Form("%s/c_rcp_sub_calib_isMB%d.pdf", plotdir.c_str(), isMB));
 
+  } // end for r_idx (multi-R scope)
 }

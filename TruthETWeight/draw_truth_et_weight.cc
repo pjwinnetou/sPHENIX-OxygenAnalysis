@@ -1,10 +1,3 @@
-// Draw plots from histograms_truth_et_weight.root.
-//   1) Data vs MC reco calo sumET (with Data/MC ratio panel)
-//   2) MC reco calo sumET vs MC truth sumET (with reco/truth ratio panel)
-//   plus vz sanity overlays.
-//
-// Run from TruthETWeight/:
-//   root -l -b -q draw_truth_et_weight.cc
 
 #include "TCanvas.h"
 #include "TFile.h"
@@ -263,10 +256,6 @@ void draw_2d(TH2D *h2, const char *out_pdf)
 
 void draw_closure_test(TH1D *h_corr, TH1D *h_local, TH1D *h_pol2, const char *out_pdf)
 {
-    // All three are MC at the best calo scale, just three different paths to get there:
-    //   1) Corrections/HistMaker pipeline:    h_corr  = hm_best_calo (from mb_calo_scale_fit.root, unit-normalized)
-    //   2) Recomputed here from MC reco:      h_local = h_calo_et_mc_bestscale  (this dir)
-    //   3) Truth -> pol2(truth) -> bestscale: h_pol2  = h_truth_pol2_bestscale  (this dir)
     if (!h_corr || !h_local || !h_pol2) {
         std::cerr << "draw_closure_test: missing input histogram(s)" << std::endl;
         return;
@@ -346,19 +335,18 @@ void draw_closure_test(TH1D *h_corr, TH1D *h_local, TH1D *h_pol2, const char *ou
 struct RatioFit {
     double tcenter;
     double thalfwidth;
-    double mean;         // value used in the graph (fit μ OR hist mean)
+    double mean;
     double mean_err;
-    double sigma;        // value used in the graph (fit σ OR hist RMS)
+    double sigma;
     double sigma_err;
     double chi2;
     int    ndf;
     bool   ok;
-    // Always-recorded auxiliary values from the slice projection.
     double hist_mean;
     double hist_mean_err;
     double hist_rms;
     double hist_rms_err;
-    bool   use_hist;     // if true, graph uses hist_mean/hist_rms instead of fit μ/σ
+    bool   use_hist;
 };
 
 RatioFit fit_ratio_slice(TH2D *h2, double tlo, double thi, const char *out_pdf,
@@ -392,8 +380,6 @@ RatioFit fit_ratio_slice(TH2D *h2, double tlo, double thi, const char *out_pdf,
     const double seed_mean  = p->GetMean();
     const double seed_sigma = std::max(p->GetRMS(), 1e-3);
 
-    // Iterative Gaussian fit: start at ±2σ around seed, then ±2σ around fit.
-    // Clamp only to the histogram axis (no artificial narrow window).
     const double yax_min = p->GetXaxis()->GetXmin();
     const double yax_max = p->GetXaxis()->GetXmax();
     TF1 *fg = new TF1(Form("fg_%03.0f_%03.0f", tlo, thi), "gaus",
@@ -416,7 +402,6 @@ RatioFit fit_ratio_slice(TH2D *h2, double tlo, double thi, const char *out_pdf,
     r.chi2      = fg->GetChisquare();
     r.ndf       = fg->GetNDF();
 
-    // Always record histogram mean/RMS of the projection (errors via N).
     const double N = p->GetEffectiveEntries();
     r.hist_mean     = p->GetMean();
     r.hist_mean_err = (N > 0) ? p->GetRMS() / std::sqrt(N) : 0.;
@@ -485,8 +470,6 @@ void draw_ratio_response(TH2D *h2, const std::vector<std::pair<double,double>> &
                          const char *out_jes_pdf_in, const char *out_jer_pdf_in,
                          const char *out_root_in)
 {
-    // Snapshot all char* args immediately: callers pass Form(...) which shares
-    // a static buffer that gets overwritten by later Form() calls in this scope.
     const std::string out_dir(out_dir_in);
     const std::string out_jes_pdf(out_jes_pdf_in);
     const std::string out_jer_pdf(out_jer_pdf_in);
@@ -499,8 +482,6 @@ void draw_ratio_response(TH2D *h2, const std::vector<std::pair<double,double>> &
         const double lo = edges[i].first, hi = edges[i].second;
         const std::string fname = out_dir +
             Form("/c_ratio_in_truth_%03.0f_%03.0f.pdf", lo, hi);
-        // All slices use Gaussian fit μ/σ. Hist mean/RMS shown on the slice
-        // plot for reference only.
         RatioFit r = fit_ratio_slice(h2, lo, hi, fname.c_str(), false);
         fits.push_back(r);
         std::cout << "  slice [" << lo << "," << hi << "]: "
@@ -509,7 +490,6 @@ void draw_ratio_response(TH2D *h2, const std::vector<std::pair<double,double>> &
                   << (r.ok ? "" : " [FIT FAILED]") << std::endl;
     }
 
-    // Build TGraphErrors: response (mean) and resolution (sigma/mean) vs truth ΣE_T.
     std::vector<double> x, ex, ym, eym, yr, eyr;
     for (const RatioFit &r : fits) {
         if (!r.ok || r.mean == 0.) continue;
@@ -518,7 +498,6 @@ void draw_ratio_response(TH2D *h2, const std::vector<std::pair<double,double>> &
         ym.push_back(r.mean);
         eym.push_back(r.mean_err);
         const double res = r.sigma / r.mean;
-        // sigma/mean error via standard error propagation (independent errors approx.)
         const double rel = std::sqrt(std::pow(r.sigma_err / r.sigma, 2) +
                                      std::pow(r.mean_err  / r.mean,  2));
         yr.push_back(res);
@@ -575,7 +554,6 @@ void draw_ratio_response(TH2D *h2, const std::vector<std::pair<double,double>> &
 
         double y = 0.65;
         for (const auto &line : fit_lines) {
-        //    drawText(line.c_str(), 0.18, y, kRed + 1, 16);
             y -= 0.06;
         }
 
@@ -585,18 +563,11 @@ void draw_ratio_response(TH2D *h2, const std::vector<std::pair<double,double>> &
         delete frame;
     };
 
-    // Fit range covers all 16 points (lowest at E=5, highest at E=180). 0.01
-    // avoids log(0) / 1/0 in the formulas. The drawn curve and the saved TF1
-    // span the full plot frame [0.01, 200] via SetRange after fitting.
     const double xfit_lo  = 0.01;
     const double xfit_hi  = 200.;
     const double xdraw_lo = 0.01;
     const double xdraw_hi = 200.;
 
-    // Response fit: a + b*ln(E) + c*ln^2(E) + d*E + e*E^2.
-    // The log terms shape the low-E rise & plateau; the linear+quadratic terms
-    // give the gentle decline + slight kick-up at high E. EX0 ignores x error
-    // bars in the chi^2 (they otherwise destabilize Migrad).
     TF1 *f_resp = new TF1("f_sumet_response",
                           "[0] + [1]*log(x) + [2]*log(x)*log(x)"
                           " + [3]*x + [4]*x*x", xfit_lo, xfit_hi);
@@ -614,7 +585,6 @@ void draw_ratio_response(TH2D *h2, const std::vector<std::pair<double,double>> &
         Form("#chi^{2}/ndf = %.1f / %d", f_resp->GetChisquare(), f_resp->GetNDF()),
     };
 
-    // Resolution fit: classic calo form sigma/E = sqrt(N^2/E^2 + S^2/E + C^2).
     TF1 *f_res = new TF1("f_sumet_resolution_calo",
                          "sqrt([0]*[0]/(x*x) + [1]*[1]/x + [2]*[2])",
                          xfit_lo, xfit_hi);
@@ -622,7 +592,6 @@ void draw_ratio_response(TH2D *h2, const std::vector<std::pair<double,double>> &
     f_res->SetParNames("N", "S", "C");
     g_res->Fit(f_res, "REX0Q");
 
-    // Expand the TF1 ranges so the drawn curves cover the full plot frame.
     f_resp->SetRange(xdraw_lo, xdraw_hi);
     f_res ->SetRange(xdraw_lo, xdraw_hi);
     std::vector<std::string> res_lines = {
@@ -633,8 +602,6 @@ void draw_ratio_response(TH2D *h2, const std::vector<std::pair<double,double>> &
         Form("#chi^{2}/ndf = %.1f / %d", f_res->GetChisquare(), f_res->GetNDF()),
     };
 
-    // Auto y-range with headroom so the low-truth points (which can have large
-    // sigma/mean) are not clipped.
     auto y_max_with_headroom = [](TGraphErrors *g, double floor) {
         double mx = floor;
         for (int i = 0; i < g->GetN(); ++i) {
@@ -648,19 +615,12 @@ void draw_ratio_response(TH2D *h2, const std::vector<std::pair<double,double>> &
     draw_graph(g_res,  0., y_max_with_headroom(g_res, 1.0),
                "#sigma_{Reco/Truth} / #LT #mu_{Reco/Truth} #GT", out_jer_pdf.c_str(), false, f_res, res_lines);
 
-    // Widen the saved TF1 range so future Draw()/Integral() callers aren't
-    // bounded to the fit window. Eval(x) was always range-agnostic, but Draw
-    // and Integral honor SetRange. Use a small positive lower bound to avoid
-    // log(0) and 1/0 in the formulas when drawn.
     f_resp->SetRange(0.01, 500.);
     f_res ->SetRange(0.01, 500.);
 
     TFile *fout = TFile::Open(out_root.c_str(), "UPDATE");
     if (fout && !fout->IsZombie()) {
         fout->cd();
-        // Clean up older response TF1 names from prior iterations of this
-        // analysis (e.g. f_sumet_response_logE_pol2E, _logE, _invE, _pol3norm,
-        // _aBxCx2). The single current export is f_sumet_response.
         for (const char *old : {"f_sumet_response_logE_pol2E",
                                 "f_sumet_response_logE",
                                 "f_sumet_response_invE",
@@ -766,8 +726,6 @@ void draw_truth_et_weight()
                        "Normalized counts", "Data / MC",
                        Form("%s/c_calo_sumet_data_vs_mc.pdf", plot_dir), true);
 
-    // (data vs truth-smeared+weighted is now in draw_truth_smearing.cc.)
-
     // (2) MC: reco calo sumET vs truth sumET (2D)
     h_calo_vs_truth->GetXaxis()->SetRangeUser(0., 210.);
     h_calo_vs_truth->GetYaxis()->SetRangeUser(0., 210.);
@@ -782,7 +740,6 @@ void draw_truth_et_weight()
     draw_three_truth_overlay(h_truth_et_mb, h_truth_et_jet5, h_truth_et_jet50,
                              Form("%s/c_truth_sumet_mb_jet5_jet50.pdf", plot_dir));
 
-    // Closure test: three MC paths to the best-scaled reco calo E_T distribution.
     TH1D *h_local_bestscale = (TH1D *)f->Get("h_calo_et_mc_bestscale");
     TH1D *h_pol2_bestscale  = (TH1D *)f->Get("h_truth_pol2_bestscale");
     TFile *fc = TFile::Open("../Corrections/mb_calo_scale_fit.root", "READ");
@@ -804,7 +761,6 @@ void draw_truth_et_weight()
     }
     if (fc) fc->Close();
 
-    // (3) Reco sumET in truth-sumET slices (10 GeV wide, one page per slice)
     std::vector<std::pair<double,double>> truth_slices;
     const double slice_step = 10.;
     const double slice_min  = 0.;
@@ -814,8 +770,6 @@ void draw_truth_et_weight()
     draw_truth_slices(h_calo_vs_truth, truth_slices,
                       Form("%s/truth_slices", plot_dir));
 
-    // (4) Reco/Truth ratio per truth slice: 10-GeV bins up to 140, then
-    // 140-160 and 160-200. Gaussian fits → JES/JER-like TGraphs.
     if (h_ratio_vs_truth) {
         std::vector<std::pair<double,double>> ratio_edges;
         for (double lo = 0.; lo + 10. <= 140. + 1e-6; lo += 10.)

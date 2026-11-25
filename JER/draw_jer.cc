@@ -1,10 +1,3 @@
-// draw_jer.cc
-// Reads jer_hists.root produced by make_jer_hists.cc.
-// For each truth pT bin and centrality:
-//   1) Draws pT_reco/pT_truth distribution with Gaussian fit
-//   2) Plots mean vs pT_truth
-//   3) Plots sigma(<ratio>) / <ratio> vs pT_truth
-// Output: plots_jer/
 
 #include <cmath>
 #include <iostream>
@@ -25,6 +18,7 @@
 #include "/sphenix/user/jpark4/Utility/Style_jaebeom.h"
 
 #include "../Headers/basicplotutils.h"
+#include "../Headers/jettreesetup.h"
 
 const double kFitNSigma  = 1.5;
 const int    kMinEntries = 20;
@@ -149,20 +143,23 @@ void draw_jer(const char* infile = "jer_hists.root")
   const int kNFineBins = 51;
   const int kFinePtLo  = 19;
 
+  for (int r = 0; r < kNR; ++r) {
+  const char* rs = kJetRSuffix[r];
+  gSystem->mkdir(Form("plots_jer/%s", rs), true);
+
   TH1D* h[kNSel][10] = {};
   for (int ic = 0; ic < kNSel; ++ic)
     for (int ip = 0; ip < n_ptbinjet_truth; ++ip) {
-      h[ic][ip] = static_cast<TH1D*>(fin->Get(Form("h_ptratio_%s_ptbin%d", cent_hname(ic), ip)));
+      h[ic][ip] = static_cast<TH1D*>(fin->Get(Form("h_ptratio_%s_ptbin%d_%s", cent_hname(ic), ip, rs)));
       if (h[ic][ip]) h[ic][ip]->SetDirectory(nullptr);
     }
 
   TH1D* hf[kNSel][kNFineBins] = {};
   for (int ic = 0; ic < kNSel; ++ic)
     for (int ip = 0; ip < kNFineBins; ++ip) {
-      hf[ic][ip] = static_cast<TH1D*>(fin->Get(Form("h_ptratio_fine_%s_pt%d", cent_hname(ic), kFinePtLo + ip)));
+      hf[ic][ip] = static_cast<TH1D*>(fin->Get(Form("h_ptratio_fine_%s_pt%d_%s", cent_hname(ic), kFinePtLo + ip, rs)));
       if (hf[ic][ip]) hf[ic][ip]->SetDirectory(nullptr);
     }
-  fin->Close();
 
   // Fit coarse bins
   double go_mean[kNSel][10], go_mean_err[kNSel][10];
@@ -171,7 +168,7 @@ void draw_jer(const char* infile = "jer_hists.root")
   for (int ic = 0; ic < kNSel; ++ic)
     for (int ip = 0; ip < n_ptbinjet_truth; ++ip)
       go_ok[ic][ip] = fit_gaus(h[ic][ip], go_mean[ic][ip], go_mean_err[ic][ip], go_sig[ic][ip], go_sig_err[ic][ip],
-                               Form("fgo_%s_%d", cent_hname(ic), ip));
+                               Form("fgo_%s_%d_%s", cent_hname(ic), ip, rs));
 
   //Fit fine bins
   double g_mean[kNSel][kNFineBins], g_mean_err[kNSel][kNFineBins];
@@ -185,14 +182,14 @@ void draw_jer(const char* infile = "jer_hists.root")
   for (int ic = 0; ic < kNSel; ++ic)
     for (int ip = 0; ip < kNFineBins; ++ip)
       g_ok[ic][ip] = fit_gaus(hf[ic][ip], g_mean[ic][ip], g_mean_err[ic][ip], g_sig[ic][ip], g_sig_err[ic][ip],
-                               Form("fgf_%s_%d", cent_hname(ic), ip));
+                               Form("fgf_%s_%d_%s", cent_hname(ic), ip, rs));
 
   const int kNColors = 10;
   int dist_colors[kNColors] = { kBlue+1, kAzure+7, kCyan+1, kGreen+2, kSpring+5,
                                  kYellow+2, kOrange+1, kRed, kMagenta+1, kViolet+2 };
   const int kGoodMarkers[5] = {20, 21, 33, 34, 29};
-  
-  
+
+
   //pp info
   TFile* fpp = TFile::Open("jer_fits_pp.root", "READ");
   TF1* f_pp_fit = static_cast<TF1*>(fpp->Get("f_jer_pp"));
@@ -204,10 +201,11 @@ void draw_jer(const char* infile = "jer_hists.root")
   TGraphErrors *g_jer_pp_sub = (TGraphErrors*) fpp->Get("g_jer_pp_sub");
   TGraphErrors *g_mean_pp= (TGraphErrors*) fpp->Get("g_mean_pp");
   TGraphErrors *g_mean_pp_sub= (TGraphErrors*) fpp->Get("g_mean_pp_sub");
+  (void)f_pp_fit; (void)f_pp_fit_sub; (void)g_jer_pp; (void)g_jer_pp_sub; (void)g_mean_pp; (void)g_mean_pp_sub;
 
   //Ratio
   for (int ic = 0; ic < kNSel; ++ic) {
-    TCanvas* c = make_canvas(Form("c_ratio_dist_%s", cent_hname(ic)), 750, 620);
+    TCanvas* c = make_canvas(Form("c_ratio_dist_%s_%s", cent_hname(ic), rs), 750, 620);
     c->SetLogy();
 
     TLegend* leg = new TLegend(kRatioDist_LegX1, kRatioDist_LegY1, kRatioDist_LegX2, kRatioDist_LegY2);
@@ -218,7 +216,7 @@ void draw_jer(const char* infile = "jer_hists.root")
     for (int ip = 0; ip < n_ptbinjet_truth; ++ip) {
       if (ptbinjet_truth[ip] < 19 || ptbinjet_truth[ip+1] > 60) continue;
       if (!h[ic][ip] || h[ic][ip]->GetEntries() < kMinEntries) continue;
-      hn[ip] = static_cast<TH1D*>(h[ic][ip]->Clone(Form("hn_dist_%s_%d", cent_hname(ic), ip)));
+      hn[ip] = static_cast<TH1D*>(h[ic][ip]->Clone(Form("hn_dist_%s_%d_%s", cent_hname(ic), ip, rs)));
       hn[ip]->SetDirectory(nullptr);
       const double integral = hn[ip]->Integral();
       if (integral > 0.) hn[ip]->Scale(1. / integral);
@@ -247,9 +245,9 @@ void draw_jer(const char* infile = "jer_hists.root")
       leg->AddEntry(hn[ip], Form("%.0f-%.0f GeV", ptbinjet_truth[ip], ptbinjet_truth[ip+1]), "l");
 
       if (go_ok[ic][ip] && h[ic][ip]->Integral() > 0.) {
-        TF1* fgaus = h[ic][ip]->GetFunction(Form("fgo_%s_%d", cent_hname(ic), ip));
+        TF1* fgaus = h[ic][ip]->GetFunction(Form("fgo_%s_%d_%s", cent_hname(ic), ip, rs));
         if (fgaus) {
-          TF1* fplot = static_cast<TF1*>(fgaus->Clone(Form("fplot_%s_%d", cent_hname(ic), ip)));
+          TF1* fplot = static_cast<TF1*>(fgaus->Clone(Form("fplot_%s_%d_%s", cent_hname(ic), ip, rs)));
           fplot->SetParameter(0, fplot->GetParameter(0) / h[ic][ip]->Integral());
           fplot->SetLineColor(dist_colors[ip % kNColors]);
           fplot->SetLineWidth(2); fplot->SetLineStyle(2);
@@ -260,7 +258,7 @@ void draw_jer(const char* infile = "jer_hists.root")
     leg->Draw();
     draw_labels(kRatioDist_LabelX, kRatioDist_LabelY);
     drawText(cent_label(ic), kRatioDist_LabelX, kRatioDist_LabelY - kJER_LabelDY*5, kBlack, 17);
-    c->SaveAs(Form("plots_jer/jer_ratio_dist_%s.pdf", cent_hname(ic)));
+    c->SaveAs(Form("plots_jer/%s/jer_ratio_dist_%s.pdf", rs, cent_hname(ic)));
     delete c;
   }
 
@@ -274,8 +272,8 @@ void draw_jer(const char* infile = "jer_hists.root")
       gmean->SetPointError(np, pt_half[ip], g_mean_err[ic][ip]);
       ++np;
     }
-    TCanvas* c = make_canvas(Form("c_mean_%s", cent_hname(ic)));
-    TH1D* hframe = new TH1D(Form("hfr_mean_%s", cent_hname(ic)), "", 1, 19, 60);
+    TCanvas* c = make_canvas(Form("c_mean_%s_%s", cent_hname(ic), rs));
+    TH1D* hframe = new TH1D(Form("hfr_mean_%s_%s", cent_hname(ic), rs), "", 1, 19, 60);
     hframe->GetXaxis()->SetTitle("p_{T}^{truth} [GeV]");
     hframe->GetYaxis()->SetTitle("#LTp_{T}^{reco,calib} / p_{T}^{truth}#GT");
     hframe->GetXaxis()->SetTitleSize(0.048); hframe->GetYaxis()->SetTitleSize(0.048);
@@ -289,14 +287,14 @@ void draw_jer(const char* infile = "jer_hists.root")
     gmean->Draw("P same");
     draw_labels(kMean_LabelX, kMean_LabelY);
     drawText(cent_label(ic), kMean_LabelX, kMean_LabelY - kJER_LabelDY*5, kBlack, 17);
-    c->SaveAs(Form("plots_jer/jer_mean_%s.pdf", cent_hname(ic)));
+    c->SaveAs(Form("plots_jer/%s/jer_mean_%s.pdf", rs, cent_hname(ic)));
     delete c; delete gmean;
   }
 
   // Mean overlay
   {
-    TCanvas* c = make_canvas("c_mean_overlay");
-    TH1D* hframe = new TH1D("hfr_mean_ovl", "", 1, 19, 60);
+    TCanvas* c = make_canvas(Form("c_mean_overlay_%s", rs));
+    TH1D* hframe = new TH1D(Form("hfr_mean_ovl_%s", rs), "", 1, 19, 60);
     hframe->GetXaxis()->SetTitle("p_{T}^{truth} [GeV]");
     hframe->GetYaxis()->SetTitle("#LTp_{T}^{reco,calib} / p_{T}^{truth}#GT");
     hframe->GetXaxis()->SetTitleSize(0.048); hframe->GetYaxis()->SetTitleSize(0.048);
@@ -336,9 +334,9 @@ void draw_jer(const char* infile = "jer_hists.root")
     leg_pp->AddEntry(g_mean_pp_sub, "pp MC UE subtracted","F");
     leg_pp->AddEntry(g_mean_pp, "pp MC UE unsubtracted","F");
     leg_pp->Draw("same");
-    
+
     draw_labels(kMean_LabelX, kMean_LabelY);
-    c->SaveAs("plots_jer/jer_mean_pp_overlay.pdf");
+    c->SaveAs(Form("plots_jer/%s/jer_mean_pp_overlay.pdf", rs));
     delete c;
   }
 
@@ -358,8 +356,8 @@ void draw_jer(const char* infile = "jer_hists.root")
       gjer->SetPointError(np, pt_half[ip], jerErr);
       ++np;
     }
-    TCanvas* c = make_canvas(Form("c_jer_%s", cent_hname(ic)));
-    TH1D* hframe = new TH1D(Form("hfr_jer_%s", cent_hname(ic)), "", 1, 19, 60);
+    TCanvas* c = make_canvas(Form("c_jer_%s_%s", cent_hname(ic), rs));
+    TH1D* hframe = new TH1D(Form("hfr_jer_%s_%s", cent_hname(ic), rs), "", 1, 19, 60);
     hframe->GetXaxis()->SetTitle("p_{T}^{truth} [GeV]");
     hframe->GetYaxis()->SetTitle("#sigma(p_{T}^{reco}/p_{T}^{truth}) / #LTp_{T}^{reco}/p_{T}^{truth}#GT");
     hframe->GetXaxis()->SetTitleSize(0.048); hframe->GetYaxis()->SetTitleSize(0.048);
@@ -371,7 +369,7 @@ void draw_jer(const char* infile = "jer_hists.root")
     gjer->SetMarkerColor(kBlack); gjer->SetLineColor(kBlack);
     gjer->Draw("P same");
     if (gjer->GetN() > 3) {
-      TF1* fres = new TF1(Form("fres_%s", cent_hname(ic)),"sqrt([0]*[0]/(x*x) + [1]*[1]/x + [2]*[2])",kJERFit_Lo, kJERFit_Hi);
+      TF1* fres = new TF1(Form("fres_%s_%s", cent_hname(ic), rs),"sqrt([0]*[0]/(x*x) + [1]*[1]/x + [2]*[2])",kJERFit_Lo, kJERFit_Hi);
       fres->SetParameters(2.0, 0.8, 0.05);
       fres->SetParLimits(0, 0, 20); fres->SetParLimits(1, 0, 10); fres->SetParLimits(2, 0, 1);
       gjer->Fit(fres, "RQ");
@@ -398,14 +396,14 @@ void draw_jer(const char* infile = "jer_hists.root")
     drawText("|v_{z}| < 60 cm",                   kJER_IndLabelX, kJER_LabelY - kJER_LabelDY*3, kBlack, 16);
     drawText("|#eta_{jet}| < 0.7",                kJER_IndLabelX, kJER_LabelY - kJER_LabelDY*4, kBlack, 16);
     drawText(cent_label(ic),                       kJER_IndLabelX, kJER_LabelY - kJER_LabelDY*5, kBlack, 17);
-    c->SaveAs(Form("plots_jer/jer_sigma_over_pt_%s.pdf", cent_hname(ic)));
+    c->SaveAs(Form("plots_jer/%s/jer_sigma_over_pt_%s.pdf", rs, cent_hname(ic)));
     delete c; delete gjer;
   }
 
   // JER overlay
   {
-    TCanvas* c = make_canvas("c_jer_overlay");
-    TH1D* hframe = new TH1D("hfr_jer_ovl", "", 1, 19, 60);
+    TCanvas* c = make_canvas(Form("c_jer_overlay_%s", rs));
+    TH1D* hframe = new TH1D(Form("hfr_jer_ovl_%s", rs), "", 1, 19, 60);
     hframe->GetXaxis()->SetTitle("p_{T}^{truth} [GeV]");
     hframe->GetYaxis()->SetTitle("#sigma(p_{T}^{reco,calib}/p_{T}^{truth}) / #LTp_{T}^{reco,calib}/p_{T}^{truth}#GT");
     hframe->GetXaxis()->SetTitleSize(0.048); hframe->GetYaxis()->SetTitleSize(0.048);
@@ -433,14 +431,14 @@ void draw_jer(const char* infile = "jer_hists.root")
     }
     leg->Draw("same");
     draw_labels(kJER_LabelX, kJER_LabelY);
-    c->SaveAs("plots_jer/jer_sigma_over_pt_overlay.pdf");
+    c->SaveAs(Form("plots_jer/%s/jer_sigma_over_pt_overlay.pdf", rs));
     delete c;
   }
 
 
   {
-    TCanvas* c = make_canvas("c_jer_overlay_pp_points");
-    TH1D* hframe = new TH1D("hfr_jer_ovl_pp_points", "", 1, 19, 60);
+    TCanvas* c = make_canvas(Form("c_jer_overlay_pp_points_%s", rs));
+    TH1D* hframe = new TH1D(Form("hfr_jer_ovl_pp_points_%s", rs), "", 1, 19, 60);
     hframe->GetXaxis()->SetTitle("p_{T}^{truth} [GeV]");
     hframe->GetYaxis()->SetTitle("#sigma(p_{T}^{reco,calib}/p_{T}^{truth}) / #LTp_{T}^{reco,calib}/p_{T}^{truth}#GT");
     hframe->GetXaxis()->SetTitleSize(0.048); hframe->GetYaxis()->SetTitleSize(0.048);
@@ -482,7 +480,7 @@ void draw_jer(const char* infile = "jer_hists.root")
     leg_pp->AddEntry(g_jer_pp, "pp MC UE unsubtracted","F");
     leg_pp->Draw("same");
     draw_labels(kJER_LabelX, kJER_LabelY);
-    c->SaveAs("plots_jer/jer_sigma_over_pt_pp_overlay.pdf");
+    c->SaveAs(Form("plots_jer/%s/jer_sigma_over_pt_pp_overlay.pdf", rs));
     delete c;
   }
 
@@ -490,8 +488,8 @@ void draw_jer(const char* infile = "jer_hists.root")
   {
     const int kFitOvl_colors[kNSel] = {kBlue, kRed, kGreen+1, kOrange+7, kMagenta+1};
 
-    TCanvas* c = make_canvas("c_jer_fits_pp_overlay");
-    TH1D* hframe = new TH1D("hfr_jer_fits_pp", "", 1, 19, 60);
+    TCanvas* c = make_canvas(Form("c_jer_fits_pp_overlay_%s", rs));
+    TH1D* hframe = new TH1D(Form("hfr_jer_fits_pp_%s", rs), "", 1, 19, 60);
     hframe->GetXaxis()->SetTitle("p_{T}^{truth} [GeV]");
     hframe->GetYaxis()->SetTitle("#sigma(p_{T}^{reco,calib}/p_{T}^{truth}) / #LTp_{T}^{reco,calib}/p_{T}^{truth}#GT");
     hframe->GetXaxis()->SetTitleSize(0.048); hframe->GetYaxis()->SetTitleSize(0.048);
@@ -506,7 +504,7 @@ void draw_jer(const char* infile = "jer_hists.root")
 
     for (int ic = 0; ic < kNSel; ++ic) {
       if (!jer_fit_ok[ic]) continue;
-      TF1* f = new TF1(Form("fovl_%s", cent_hname(ic)),
+      TF1* f = new TF1(Form("fovl_%s_%s", cent_hname(ic), rs),
                        "sqrt([0]*[0]/(x*x) + [1]*[1]/x + [2]*[2])", 19., 60.);
       f->SetParameters(jer_N[ic], jer_S[ic], jer_C[ic]);
       f->SetLineColor(kFitOvl_colors[ic]); f->SetLineWidth(3);
@@ -516,33 +514,29 @@ void draw_jer(const char* infile = "jer_hists.root")
     leg_oo->Draw();
 
     //pp reference curves
-    TF1* f_imbal = new TF1("f_pp_imbal","sqrt([0]*[0]/(x*x) + [1]*[1]/x + [2]*[2])", 19., 60.);
+    TF1* f_imbal = new TF1(Form("f_pp_imbal_%s", rs),"sqrt([0]*[0]/(x*x) + [1]*[1]/x + [2]*[2])", 19., 60.);
     f_imbal->SetParameters(2.94, 0.59, 0.1252);
     f_imbal->SetLineColor(kBlack); f_imbal->SetLineWidth(3); f_imbal->SetLineStyle(7);
-    //f_imbal->Draw("same");
 
-    TF1* f_bisec = new TF1("f_pp_bisec","sqrt([0]*[0]/(x*x) + [1]*[1]/x + [2]*[2])", 19., 60.);
+    TF1* f_bisec = new TF1(Form("f_pp_bisec_%s", rs),"sqrt([0]*[0]/(x*x) + [1]*[1]/x + [2]*[2])", 19., 60.);
     f_bisec->SetParameters(2.20, 0.63, 0.0869);
     f_bisec->SetLineColor(kGray+1); f_bisec->SetLineWidth(3); f_bisec->SetLineStyle(7);
-    //f_bisec->Draw("same");
 
     f_pp_fit_sub->Draw("same");
     f_pp_fit->Draw("same");
 
     TLegend* leg_pp = new TLegend(0.25, 0.23, 0.53, 0.42);
     leg_pp->SetBorderSize(0); leg_pp->SetFillStyle(0); leg_pp->SetTextSize(0.032);
-    //leg_pp->AddEntry(f_imbal, "pp MC Imbalance", "l");
-    //leg_pp->AddEntry(f_bisec, "pp MC Bisector",  "l");
     leg_pp->AddEntry(f_pp_fit_sub, "pp MC JER fit (UE subtracted)", "l");
     leg_pp->AddEntry(f_pp_fit, "pp MC JER fit (UE unsubtracted)", "l");
     leg_pp->Draw("same");
 
     draw_labels(kJER_LabelX, kJER_LabelY);
-    c->SaveAs("plots_jer/jer_fits_pp_overlay.pdf");
+    c->SaveAs(Form("plots_jer/%s/jer_fits_pp_overlay.pdf", rs));
     delete c;
   }
 
-  gSystem->mkdir("plots_jer/fits", true);
+  gSystem->mkdir(Form("plots_jer/%s/fits", rs), true);
   // Coarse bin
   std::vector<int> coarse_idx;
   for (int ip = 0; ip < n_ptbinjet_truth; ++ip)
@@ -551,7 +545,7 @@ void draw_jer(const char* infile = "jer_hists.root")
   const int nCoarse = (int)coarse_idx.size();
 
   for (int ic = 0; ic < kNSel; ++ic) {
-    TCanvas* c = new TCanvas(Form("c_fits_%s", cent_hname(ic)), "",
+    TCanvas* c = new TCanvas(Form("c_fits_%s_%s", cent_hname(ic), rs), "",
                              380 * nCoarse, 380);
     c->Divide(nCoarse, 1, 0.0, 0.0);
     for (int ipad = 0; ipad < nCoarse; ++ipad) {
@@ -569,9 +563,9 @@ void draw_jer(const char* infile = "jer_hists.root")
       h[ic][ip]->GetXaxis()->SetTitleOffset(1.0); h[ic][ip]->GetYaxis()->SetTitleOffset(1.1);
       h[ic][ip]->GetXaxis()->CenterTitle(); h[ic][ip]->GetYaxis()->CenterTitle();
       h[ic][ip]->Draw("hist");
-      TF1* fgo = h[ic][ip]->GetFunction(Form("fgo_%s_%d", cent_hname(ic), ip));
+      TF1* fgo = h[ic][ip]->GetFunction(Form("fgo_%s_%d_%s", cent_hname(ic), ip, rs));
       if (go_ok[ic][ip] && fgo) {
-        TF1* fplot = static_cast<TF1*>(fgo->Clone(Form("fcoarse_%s_%d", cent_hname(ic), ip)));
+        TF1* fplot = static_cast<TF1*>(fgo->Clone(Form("fcoarse_%s_%d_%s", cent_hname(ic), ip, rs)));
         fplot->SetLineColor(kRed + 1); fplot->SetLineWidth(2);
         fplot->Draw("same");
         drawText(Form("%.0f-%.0f GeV", ptbinjet_truth[ip], ptbinjet_truth[ip + 1]),
@@ -589,18 +583,21 @@ void draw_jer(const char* infile = "jer_hists.root")
         drawText(cent_label(ic), kFitPad_LabelX, kFitPad_LabelY - kJER_LabelDY*5, kBlack, 10);
       }
     }
-    c->SaveAs(Form("plots_jer/fits/jer_fits_%s.pdf", cent_hname(ic)));
+    c->SaveAs(Form("plots_jer/%s/fits/jer_fits_%s.pdf", rs, cent_hname(ic)));
     delete c;
   }
 
-  // centrality fine bin fits
+  if (r == 0) gSystem->Unlink("jer_lookup.root");
   for (int ic = 0; ic < kNSel; ++ic) {
-    gSystem->mkdir(Form("plots_jer/fits/finebinfit_%s", cent_hname(ic)), true);
-    const char* cmd = Form("root -l -b -q 'draw_jer_fine.cc(%d)'", ic);
-    std::cout << "Section 5: running subprocess for ic=" << ic << " (" << cent_hname(ic) << ")" << std::endl;
+    gSystem->mkdir(Form("plots_jer/%s/fits/finebinfit_%s", rs, cent_hname(ic)), true);
+    const char* cmd = Form("root -l -b -q 'draw_jer_fine.cc(%d,%d)'", ic, r);
+    std::cout << "Section 5: running subprocess for ic=" << ic << " (" << cent_hname(ic) << ") r=" << r << " (" << rs << ")" << std::endl;
     if (gSystem->Exec(cmd) != 0)
-      std::cerr << "  WARNING: subprocess failed for ic=" << ic << std::endl;
+      std::cerr << "  WARNING: subprocess failed for ic=" << ic << " r=" << r << std::endl;
   }
+
+  } // end for r
+  fin->Close();
 
   std::cout << "Done...!!" << std::endl;
   gSystem->Exec("rm -f draw_jer_cc.so draw_jer_cc.d draw_jer_cc_ACLiC_dict_rdict.pcm");

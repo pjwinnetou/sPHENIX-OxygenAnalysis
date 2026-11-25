@@ -16,7 +16,6 @@ using namespace Pythia8;
 
 int main(int argc, char* argv[])
 {
-  //gSystem->Load("./MyDict_cxx.so");
   if (argc < 2) {
     std::cerr << "Usage: " << argv[0] << " <job_index>\n";
     return 1;
@@ -47,12 +46,8 @@ int main(int argc, char* argv[])
   //ROOT::EnableImplicitMT(4); // Enable Multi-threading
   long int nCountDebug = 500;
   Pythia pythia;
-//  pythia.particleData.addParticle(1000080160, "16O", 6, 30, 0, 15.994915);
   pythia.readString("Beams:idA = 1000080160");
   pythia.readString("Beams:idB = 1000080160");
-//  pythia.particleData.addParticle(1000791970, "197Au", 6, 158, 0, 196.96657);
-//pythia.readString("Beams:idA = 1000791970");
-//pythia.readString("Beams:idB = 1000791970");
 
   pythia.readString(Form("Beams:eCM = %s",collisionenergy.c_str()));     
   pythia.readString("Beams:frameType = 1");
@@ -78,7 +73,6 @@ int main(int argc, char* argv[])
   TH1D* hnpart = new TH1D("hnpart",";Npart;",40,0,40);
   TH1D* hch = new TH1D("hch","hch",300,0,300);
   TH1D* hsumet = new TH1D("hsumet","hsumet",800,0,600);
-  // single-PMT particle-count distributions (filled once per PMT per event, all 128 PMTs)
   TH1D* hpmt_nparall      = new TH1D("hpmt_nparall",     ";particles per PMT (all final-state);",30,-0.5,29.5);
   TH1D* hpmt_nparcharged  = new TH1D("hpmt_nparcharged", ";particles per PMT (charged);",        30,-0.5,29.5);
 
@@ -92,8 +86,6 @@ int main(int argc, char* argv[])
   int nCollG=0;
   int nPart=0;
 
-  // per-PMT counts (forward = indices 0..63, backward = indices 64..127)
-  // PMT segmentation: 64 equal-#Delta#phi slices per side; full eta range = [etalow, etahigh]
   const int kNphiPMT = 64;
   const int kNPMT    = 2 * kNphiPMT;  // 128
   int nparall_pmt[kNPMT];
@@ -204,17 +196,6 @@ int main(int argc, char* argv[])
   " mb." <<  endl;
   cout << "===============================================" << endl;
 
-/*
-  HistPlot hpl("plot426");
-  hpl.frame("fig426", "Glauber statistics "+projName+" on "+targName+
-      " $\\sqrt{s_{\\mathrm{NN}}}$ = "+to_string(eCM)+" GeV", "$N$", "$P(N)$" );
-  hpl.add(nColl1/sumW, "-,blue","Subcollisions from main426");
-  hpl.add(nColl2/sumW, "x,green","Subcollisions from hiInfo");
-  hpl.add(nCollGlauber/sumW, "-,red", "Subcollisions from main426, "
-      "including failed");
-  hpl.add(nPart/sumW, "*,orange", "Participants from hiInfo");
-  hpl.plot(0, 15, 1e-6, 1, true);
-*/
   wf->cd();
   hncoll1->Write();
   hncoll2->Write();

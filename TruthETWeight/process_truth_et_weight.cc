@@ -1,15 +1,3 @@
-// Fill MB calo sumET histograms for:
-//   (1) data vs MC (reco)        — for the data-vs-MC sumET ratio
-//   (2) MC reco vs MC truth      — for the truth -> reco sumET response
-//
-// Selection (both data and MC): PassAnalysisEventCut + (data only) ScaledTriggerBit[14]
-// MC weights: none (no vz reweighting); h_calo_et_mc_truthprop uses only the
-// data/MC ratio at the truth-propagated reco prediction.
-//
-// Branches and binning follow Corrections/HistMaker/MakeBasicHistsMB.cpp.
-//
-// Run from TruthETWeight/:
-//   root -l -b -q 'process_truth_et_weight.cc+'
 
 #include "TFile.h"
 #include "TF1.h"
@@ -25,8 +13,8 @@
 #include <unistd.h>
 #include <vector>
 
-#include "../Headers/analysiscuts.h"
 #include "../Headers/mbtreesetup.h"
+#include "../Headers/analysiscuts.h"
 
 namespace {
 struct ThreadRange {
@@ -157,11 +145,9 @@ void fill_truth_sumet_hist(const char *label, const char *mc_path, TH1D *h,
 
 bool process_truth_et_weight_worker(const char *outfile, int ithread, int nthreads)
 {
-    // ── Output ───────────────────────────────────────────────────────────────
+    // Output
     TFile *fout = new TFile(outfile, "RECREATE");
 
-    // Reco calo E_T can go negative (pedestal/noise) — extend lower edge to -50 GeV
-    // while keeping 2.5 GeV bin width (220 bins). Truth axis stays >= 0.
     TH1D *h_calo_et_data = new TH1D("h_calo_et_data", ";Total calo E_{T} [GeV];Events", 220, -50, 500);
     TH1D *h_calo_et_mc   = new TH1D("h_calo_et_mc",   ";Total calo E_{T} [GeV];Events", 220, -50, 500);
     TH1D *h_truth_et_mc  = new TH1D("h_truth_et_mc",  ";Truth #SigmaE_{T} [GeV];Events", 200, 0, 500);
@@ -175,8 +161,6 @@ bool process_truth_et_weight_worker(const char *outfile, int ithread, int nthrea
                                          ";Truth #SigmaE_{T} [GeV];Reco / Truth",
                                          200, 0, 500, 6000, -50., 100.);
 
-    // Closure-test inputs: same 200/0-500 binning as Corrections histmb_isMC1.root
-    // so the ratios vs Corrections' hm_best_calo divide cleanly.
     TH1D *h_calo_et_mc_bestscale = new TH1D("h_calo_et_mc_bestscale",
         ";Best-scaled total Calo E_{T} [GeV];Events", 200, 0, 500);
     TH1D *h_truth_pol2_bestscale = new TH1D("h_truth_pol2_bestscale",
@@ -191,9 +175,9 @@ bool process_truth_et_weight_worker(const char *outfile, int ithread, int nthrea
                    (TH1*)h_calo_et_mc_bestscale,(TH1*)h_truth_pol2_bestscale,
                    (TH1*)h_vz_data,(TH1*)h_vz_mc_raw}) h->Sumw2();
 
-    // ── DATA loop ─────────────────────────────────────────────────────────────
+    // DATA loop
     {
-        const char *data_path = "../TTrees/Out_Pro001_pcdb001_MBonly_VtxCut150_merged_part1.root";
+        const char *data_path = "/sphenix/tg/tg01/jets/jpark4/Run25OO/TTrees/DATA/merged/outtree_MBOnly_merged_part01.root";
         TFile *fd = TFile::Open(data_path, "READ");
         if (!fd || fd->IsZombie()) { std::cerr << "Cannot open " << data_path << std::endl; return false; }
         TTree *td = (TTree*)fd->Get("towerntup");
@@ -219,7 +203,7 @@ bool process_truth_et_weight_worker(const char *outfile, int ithread, int nthrea
 
             if (b_ScaledTriggerBit && ScaledTriggerBit[14] != 1) continue;
             const double mbd_charge_sum = mbd_charge_south + mbd_charge_north;
-            if (!PassAnalysisEventCut(vz, mbd_nhits_south, mbd_nhits_north, mbd_charge_sum)) continue;
+            if (!PassAnalysisVzCut(vz)) continue;
 
             const double calo_et = totalemcal_et + totalihcal_et + totalohcal_et;
             h_calo_et_data->Fill(calo_et);
@@ -229,9 +213,9 @@ bool process_truth_et_weight_worker(const char *outfile, int ithread, int nthrea
         std::cout << "DATA: filled " << h_calo_et_data->GetEntries() << std::endl;
     }
 
-    // ── MC loop ───────────────────────────────────────────────────────────────
+    // MC loop
     {
-        const char *mc_path = "../TTrees/MC/outtree_MB_merged.root";
+        const char *mc_path = "/sphenix/tg/tg01/jets/jpark4/Run25OO/TTrees/MC/merged/outtree_MBOnly_MB_merged.root";
         TFile *fm = TFile::Open(mc_path, "READ");
         if (!fm || fm->IsZombie()) { std::cerr << "Cannot open " << mc_path << std::endl; return false; }
         TTree *tm = (TTree*)fm->Get("towerntup");
@@ -264,7 +248,7 @@ bool process_truth_et_weight_worker(const char *outfile, int ithread, int nthrea
             }
 
             const double mbd_charge_sum = mbd_charge_south + mbd_charge_north;
-            if (!PassAnalysisEventCut(vz, mbd_nhits_south, mbd_nhits_north, mbd_charge_sum)) continue;
+            if (!PassAnalysisVzCut(vz)) continue;
 
             const double calo_et = totalemcal_et + totalihcal_et + totalohcal_et;
 
@@ -290,10 +274,10 @@ bool process_truth_et_weight_worker(const char *outfile, int ithread, int nthrea
         std::cout << "MC: filled " << h_calo_et_mc->GetEntries() << std::endl;
     }
 
-    // ── MC truth-sumET comparison loops (no cuts, no weights) ───────────────
-    fill_truth_sumet_hist("MC MB compare",    "../TTrees/MC/outtree_MB_merged.root",    h_truth_et_mb_compare,    ithread, nthreads);
-    fill_truth_sumet_hist("MC jet5 compare",  "../TTrees/MC/outtree_jet5_merged.root",  h_truth_et_jet5_compare,  ithread, nthreads);
-    fill_truth_sumet_hist("MC jet50 compare", "../TTrees/MC/outtree_jet50_merged.root", h_truth_et_jet50_compare, ithread, nthreads);
+    // MC truth-sumET comparison loops (no cuts, no weights)
+    fill_truth_sumet_hist("MC MB compare",    "/sphenix/tg/tg01/jets/jpark4/Run25OO/TTrees/MC/merged/outtree_MBOnly_MB_merged.root",    h_truth_et_mb_compare,    ithread, nthreads);
+    fill_truth_sumet_hist("MC jet5 compare",  "/sphenix/tg/tg01/jets/jpark4/Run25OO/TTrees/MC/merged/outtree_jet5_merged.root",  h_truth_et_jet5_compare,  ithread, nthreads);
+    fill_truth_sumet_hist("MC jet50 compare", "/sphenix/tg/tg01/jets/jpark4/Run25OO/TTrees/MC/merged/outtree_jet50_merged.root", h_truth_et_jet50_compare, ithread, nthreads);
 
     fout->cd();
     h_calo_et_data->Write();

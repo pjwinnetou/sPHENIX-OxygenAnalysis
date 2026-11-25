@@ -58,29 +58,29 @@ namespace
         return 1.0 / eff;
     }
 
-    std::unique_ptr<TF1> load_timing_shift_fit(const bool isMB)
+    std::unique_ptr<TF1> load_timing_shift_fit(const bool isMB, const char* rSuffix)
     {
         const char* trigger_str = isMB ? "MB" : "jet12";
         std::unique_ptr<TFile> fin(TFile::Open(Form("../EmfracTimingShift/subjet_emcalfrac_timing_correction_dijet1_%s.root", trigger_str), "READ"));
         if (!fin || fin->IsZombie()) return nullptr;
 
-        TF1* fit = static_cast<TF1*>(fin->Get("f_timing_shift_dijet1"));
+        TF1* fit = static_cast<TF1*>(fin->Get(Form("f_timing_shift_dijet1_%s", rSuffix)));
         if (!fit) return nullptr;
 
-        return std::unique_ptr<TF1>(static_cast<TF1*>(fit->Clone("f_timing_shift_dijet1_inputdata")));
+        return std::unique_ptr<TF1>(static_cast<TF1*>(fit->Clone(Form("f_timing_shift_dijet1_%s_inputdata", rSuffix))));
     }
 
-    std::unique_ptr<TH1D> load_timing_efficiency_hist(const bool isMB,
-                                                      const char* hist_name = "h_efficiency_corrected_within_2ns_dijet1")
+    std::unique_ptr<TH1D> load_timing_efficiency_hist(const bool isMB, const char* rSuffix,
+                                                      const char* hist_stem = "h_efficiency_corrected_within_2ns_dijet1")
     {
         const char* trigger_str = isMB ? "MB" : "jet12";
         std::unique_ptr<TFile> fin(TFile::Open(Form("../EmfracTimingShift/subjet_emcalfrac_timing_correction_dijet1_%s.root", trigger_str), "READ"));
         if (!fin || fin->IsZombie()) return nullptr;
 
-        TH1D* hist = static_cast<TH1D*>(fin->Get(hist_name));
+        TH1D* hist = static_cast<TH1D*>(fin->Get(Form("%s_%s", hist_stem, rSuffix)));
         if (!hist) return nullptr;
 
-        std::unique_ptr<TH1D> clone(static_cast<TH1D*>(hist->Clone(Form("%s_inputdata", hist_name))));
+        std::unique_ptr<TH1D> clone(static_cast<TH1D*>(hist->Clone(Form("%s_%s_inputdata", hist_stem, rSuffix))));
         clone->SetDirectory(nullptr);
         return clone;
     }
@@ -94,24 +94,6 @@ namespace
         return 1.0 / eff;
     }
 
-    TF1* load_jes_var_tf1(const char* func_name)
-    {
-        std::unique_ptr<TFile> fin(TFile::Open(OOInSituJESFile(), "READ"));
-        if (!fin || fin->IsZombie()) return nullptr;
-        TF1* f = dynamic_cast<TF1*>(fin->Get(func_name));
-        if (!f) return nullptr;
-        return static_cast<TF1*>(f->Clone(Form("%s_clone", func_name)));
-    }
-
-    double apply_jes_var(TF1* f, const double pt)
-    {
-        if (!f || !(pt > 0.0) || !std::isfinite(pt)) return pt;
-        const double eval_pt = std::max(f->GetXmin(), std::min(pt, f->GetXmax()));
-        const double response = f->Eval(eval_pt);
-        if (!(response > 0.0) || !std::isfinite(response)) return pt;
-        const double corrected = pt / response;
-        return (corrected > 0.0 && std::isfinite(corrected)) ? corrected : pt;
-    }
 }
 
 void MakeInputDataRecoHistJet(bool isMB=false, bool applyDijetCut=true, bool applyEmcalFracCut=false,
@@ -126,7 +108,6 @@ void MakeInputDataRecoHistJet(bool isMB=false, bool applyDijetCut=true, bool app
     double *ptbinjet_calib = isMB ? ptbinjet_calib_MBtrig : ptbinjet_calib_jettrig;
     int n_ptbinjet_calib = isMB ? n_ptbinjet_MBtrig_calib : n_ptbinjet_jettrig_calib;
 
-    // ----- compute final output path (needs to be known before fork) -----
     const char* emfrac_suffix_top = applyEmcalFracCutNoUpper ? "_emfracgt015"
                                                              : (applyEmcalFracCut ? "_emfraccut" : "");
     const char* timeshift_suffix_top = applyTimeShiftCorrection ? "" : "_notimeshift";
@@ -136,9 +117,7 @@ void MakeInputDataRecoHistJet(bool isMB=false, bool applyDijetCut=true, bool app
             : Form("inputdatarecohist_jet_isMB%d_dijet%d%s.root", isMB, applyDijetCut,
                    (std::string(emfrac_suffix_top) + timeshift_suffix_top).c_str());
 
-    // ----- orchestrator: if nthreads>1 and not yet inside a worker, fork+hadd -----
     if (nthreads > 1 && thread_id < 0) {
-        // determine global nentries (with MAX_ENTRIES env-var clamp)
         TFile* fpeek = TFile::Open(Form("../Skimmer/outree_skimjet_data_trigger_%s_merged.root",
                                         trigger_str.c_str()), "READ");
         if (!fpeek || fpeek->IsZombie()) {
@@ -167,7 +146,6 @@ void MakeInputDataRecoHistJet(bool isMB=false, bool applyDijetCut=true, bool app
             partfiles.push_back(pf);
             pid_t pid = fork();
             if (pid == 0) {
-                // child: re-enter this function with thread_id set + chunk range
                 MakeInputDataRecoHistJet(isMB, applyDijetCut, applyEmcalFracCut,
                                          applyEmcalFracCutNoUpper, applyTimeShiftCorrection,
                                          mbdeff_path_override, output_path_override,
@@ -183,8 +161,6 @@ void MakeInputDataRecoHistJet(bool isMB=false, bool applyDijetCut=true, bool app
             if (waitpid(pid, &st, 0) < 0 || !WIFEXITED(st) || WEXITSTATUS(st) != 0) failed = true;
         }
         if (failed) { std::cerr << "orchestrator: a worker failed\n"; return; }
-        // hadd is a separate process; it needs to be able to load libBootstrapGenerator
-        // to merge the TH1DBootstrap objects (otherwise they fall back to TNamed and drop).
         std::string hadd =
             "LD_LIBRARY_PATH=/sphenix/user/jpark4/sPHENIX_software/BootstrapGenerator/install/lib:$LD_LIBRARY_PATH "
             "hadd -f " + final_output_path;
@@ -209,35 +185,47 @@ void MakeInputDataRecoHistJet(bool isMB=false, bool applyDijetCut=true, bool app
     t->SetBranchStatus("*", 0);
     t->SetBranchStatus("vz", 1);
     t->SetBranchStatus("mbd_charge_sum", 1);
+    t->SetBranchStatus("centbin", 1);
     t->SetBranchStatus("mbd_nhits_south", 1);
     t->SetBranchStatus("mbd_nhits_north", 1);
     t->SetBranchStatus("mbd_mean_time", 1);
-    t->SetBranchStatus("nJetsSub", 1);
-    t->SetBranchStatus("jet_sub_e", 1);
-    t->SetBranchStatus("jet_sub_pt", 1);
-    t->SetBranchStatus("jet_sub_eta", 1);
-    t->SetBranchStatus("jet_sub_phi", 1);
-    t->SetBranchStatus("jet_sub_time", 1);
-    t->SetBranchStatus("jet_sub_mbd_time", 1);
-    t->SetBranchStatus("jet_sub_calib_pt", 1);
     t->SetBranchStatus("isdijet", 1);
-    if (applyEmcalFracCut || applyEmcalFracCutNoUpper || applyTimeShiftCorrection) t->SetBranchStatus("jet_sub_emcalfrac", 1);
+    for (int r = 0; r < kNR; ++r) {
+        const char* rs = kJetRSuffix[r];
+        t->SetBranchStatus(Form("nJetsSub_%s", rs), 1);
+        t->SetBranchStatus(Form("jet_sub_%s_e", rs), 1);
+        t->SetBranchStatus(Form("jet_sub_%s_pt", rs), 1);
+        t->SetBranchStatus(Form("jet_sub_%s_eta", rs), 1);
+        t->SetBranchStatus(Form("jet_sub_%s_phi", rs), 1);
+        t->SetBranchStatus(Form("jet_sub_%s_time", rs), 1);
+        t->SetBranchStatus(Form("jet_sub_%s_mbd_time", rs), 1);
+        t->SetBranchStatus(Form("jet_sub_%s_calib_pt", rs), 1);
+        if (applyEmcalFracCut || applyEmcalFracCutNoUpper || applyTimeShiftCorrection) {
+            t->SetBranchStatus(Form("jet_sub_%s_emcalfrac", rs), 1);
+        }
+    }
 
     t->SetBranchAddress("vz", &vz);
     t->SetBranchAddress("mbd_charge_sum", &mbd_charge_sum);
+    t->SetBranchAddress("centbin", &centbin);   // Int_t centbin from jettreesetup.h
     t->SetBranchAddress("mbd_nhits_south", &mbd_nhits_south);
     t->SetBranchAddress("mbd_nhits_north", &mbd_nhits_north);
     t->SetBranchAddress("mbd_mean_time", &mbd_mean_time);
-    t->SetBranchAddress("nJetsSub", &nJetsSub);
-    t->SetBranchAddress("jet_sub_e", jet_sub_e);
-    t->SetBranchAddress("jet_sub_pt", jet_sub_pt);
-    t->SetBranchAddress("jet_sub_eta", jet_sub_eta);
-    t->SetBranchAddress("jet_sub_phi", jet_sub_phi);
-    t->SetBranchAddress("jet_sub_time", jet_sub_time);
-    t->SetBranchAddress("jet_sub_mbd_time", jet_sub_mbd_time);
-    t->SetBranchAddress("jet_sub_calib_pt", jet_sub_calib_pt);
-    t->SetBranchAddress("isdijet", &isdijet);
-    if (applyEmcalFracCut || applyEmcalFracCutNoUpper || applyTimeShiftCorrection) t->SetBranchAddress("jet_sub_emcalfrac", jet_sub_emcalfrac);
+    t->SetBranchAddress("isdijet", isdijet);
+    for (int r = 0; r < kNR; ++r) {
+        const char* rs = kJetRSuffix[r];
+        t->SetBranchAddress(Form("nJetsSub_%s", rs),         &nJetsSub[r]);
+        t->SetBranchAddress(Form("jet_sub_%s_e", rs),         jet_sub_e[r]);
+        t->SetBranchAddress(Form("jet_sub_%s_pt", rs),        jet_sub_pt[r]);
+        t->SetBranchAddress(Form("jet_sub_%s_eta", rs),       jet_sub_eta[r]);
+        t->SetBranchAddress(Form("jet_sub_%s_phi", rs),       jet_sub_phi[r]);
+        t->SetBranchAddress(Form("jet_sub_%s_time", rs),      jet_sub_time[r]);
+        t->SetBranchAddress(Form("jet_sub_%s_mbd_time", rs),  jet_sub_mbd_time[r]);
+        t->SetBranchAddress(Form("jet_sub_%s_calib_pt", rs),  jet_sub_calib_pt[r]);
+        if (applyEmcalFracCut || applyEmcalFracCutNoUpper || applyTimeShiftCorrection) {
+            t->SetBranchAddress(Form("jet_sub_%s_emcalfrac", rs), jet_sub_emcalfrac[r]);
+        }
+    }
 
     const std::string mbdeff_path =
         (mbdeff_path_override && mbdeff_path_override[0] != '\0')
@@ -258,23 +246,40 @@ void MakeInputDataRecoHistJet(bool isMB=false, bool applyDijetCut=true, bool app
     }
     fmbdeff->Close();
 
-    TF1* f_jes_up   = load_jes_var_tf1("insitu_high_error_R04");
-    TF1* f_jes_down = load_jes_var_tf1("insitu_low_error_R04");
-    if (!f_jes_up || !f_jes_down) {
-        std::cerr << "WARNING: JES variation TF1s not found in " << OOInSituJESFile()
-                  << "; jes_up/jes_down histograms will use nominal correction" << std::endl;
-    }
-
-    std::unique_ptr<TF1> f_timing_shift;
-    std::unique_ptr<TH1D> h_timing_efficiency;
-    if (applyTimeShiftCorrection) {
-        f_timing_shift = load_timing_shift_fit(isMB);
-        h_timing_efficiency = load_timing_efficiency_hist(isMB);
-        if (!f_timing_shift || !h_timing_efficiency) {
-            std::cerr << "Failed to load timing-shift correction objects for "
-                      << trigger_str << std::endl;
+    TF1* f_trig_eff[kNR] = {nullptr};
+    {
+        const char* trig_path = "../TriggerEfficiency/trigger_efficiency_curves.root";
+        TFile* ftrig = TFile::Open(trig_path, "READ");
+        if (!ftrig || ftrig->IsZombie()) {
+            std::cerr << "Failed to open " << trig_path << std::endl;
             f->Close();
             return;
+        }
+        for (int r = 0; r < kNR; ++r) {
+            TF1* ft = static_cast<TF1*>(ftrig->Get(Form("f_trigeff_data_live_sub_all_%s", kJetRSuffix[r])));
+            if (!ft) {
+                std::cerr << "Missing f_trigeff_data_live_sub_all_" << kJetRSuffix[r] << " in " << trig_path << std::endl;
+                ftrig->Close();
+                f->Close();
+                return;
+            }
+            f_trig_eff[r] = static_cast<TF1*>(ft->Clone(Form("f_trig_eff_%s", kJetRSuffix[r])));
+        }
+        ftrig->Close();
+    }
+
+    std::unique_ptr<TF1>  f_timing_shift[kNR];
+    std::unique_ptr<TH1D> h_timing_efficiency[kNR];
+    if (applyTimeShiftCorrection) {
+        for (int r = 0; r < kNR; ++r) {
+            f_timing_shift[r]     = load_timing_shift_fit(isMB, kJetRSuffix[r]);
+            h_timing_efficiency[r] = load_timing_efficiency_hist(isMB, kJetRSuffix[r]);
+            if (!f_timing_shift[r] || !h_timing_efficiency[r]) {
+                std::cerr << "Failed to load timing-shift correction objects for "
+                          << trigger_str << " " << kJetRSuffix[r] << std::endl;
+                f->Close();
+                return;
+            }
         }
     }
 
@@ -287,59 +292,61 @@ void MakeInputDataRecoHistJet(bool isMB=false, bool applyDijetCut=true, bool app
     }
     TFile *wf = new TFile(output_path.c_str(), "RECREATE");
 
-    TH1D* h_sub_jet_pt_calib_cent_all = new TH1D("h_sub_jet_pt_calib_cent_all", "", n_ptbinjet_calib, ptbinjet_calib);
-    TH1D* h_sub_jet_pt_calib_fine_cent_all = new TH1D("h_sub_jet_pt_calib_fine_cent_all", "", n_ptbinjet_calib_fine, ptbinjet_calib_fine);
-    TH1D* h_sub_jet_pt_calib_cent_all_raw = new TH1D("h_sub_jet_pt_calib_cent_all_raw", "", n_ptbinjet_calib, ptbinjet_calib);
-    TH1D* h_sub_jet_pt_calib_fine_cent_all_raw = new TH1D("h_sub_jet_pt_calib_fine_cent_all_raw", "", n_ptbinjet_calib_fine, ptbinjet_calib_fine);
-    TH1D* h_sub_jet_pt_calib_cent[nCentBins];
-    TH1D* h_sub_jet_pt_calib_fine_cent[nCentBins];
-    TH1D* h_sub_jet_pt_calib_cent_raw[nCentBins];
-    TH1D* h_sub_jet_pt_calib_fine_cent_raw[nCentBins];
-    for (int ic = 0; ic < nCentBins; ++ic) {
-        h_sub_jet_pt_calib_cent[ic] = new TH1D(Form("h_sub_jet_pt_calib_cent_%d", ic), "", n_ptbinjet_calib, ptbinjet_calib);
-        h_sub_jet_pt_calib_fine_cent[ic] = new TH1D(Form("h_sub_jet_pt_calib_fine_cent_%d", ic), "", n_ptbinjet_calib_fine, ptbinjet_calib_fine);
-        h_sub_jet_pt_calib_cent_raw[ic] = new TH1D(Form("h_sub_jet_pt_calib_cent_%d_raw", ic), "", n_ptbinjet_calib, ptbinjet_calib);
-        h_sub_jet_pt_calib_fine_cent_raw[ic] = new TH1D(Form("h_sub_jet_pt_calib_fine_cent_%d_raw", ic), "", n_ptbinjet_calib_fine, ptbinjet_calib_fine);
-    }
-
-    h_sub_jet_pt_calib_cent_all->Sumw2();
-    h_sub_jet_pt_calib_fine_cent_all->Sumw2();
-    h_sub_jet_pt_calib_cent_all_raw->Sumw2();
-    h_sub_jet_pt_calib_fine_cent_all_raw->Sumw2();
-    for (int ic = 0; ic < nCentBins; ++ic) {
-        h_sub_jet_pt_calib_cent[ic]->Sumw2();
-        h_sub_jet_pt_calib_fine_cent[ic]->Sumw2();
-        h_sub_jet_pt_calib_cent_raw[ic]->Sumw2();
-        h_sub_jet_pt_calib_fine_cent_raw[ic]->Sumw2();
-    }
+    TH1D* h_sub_jet_pt_calib_cent_all           [kNR];
+    TH1D* h_sub_jet_pt_calib_fine_cent_all      [kNR];
+    TH1D* h_sub_jet_pt_calib_cent_all_raw       [kNR];
+    TH1D* h_sub_jet_pt_calib_fine_cent_all_raw  [kNR];
+    TH1D* h_sub_jet_pt_calib_cent               [kNR][nCentBins];
+    TH1D* h_sub_jet_pt_calib_fine_cent          [kNR][nCentBins];
+    TH1D* h_sub_jet_pt_calib_cent_raw           [kNR][nCentBins];
+    TH1D* h_sub_jet_pt_calib_fine_cent_raw      [kNR][nCentBins];
+    TH1D* h_sub_jet_pt_calib_jes_up_cent_all    [kNR];
+    TH1D* h_sub_jet_pt_calib_jes_down_cent_all  [kNR];
+    TH1D* h_sub_jet_pt_calib_jes_up_cent        [kNR][nCentBins];
+    TH1D* h_sub_jet_pt_calib_jes_down_cent      [kNR][nCentBins];
 
     EnsureBootstrapLoaded();
     auto* bsgen = new BootstrapGenerator("bsgen", "bsgen", kNReplicas);
-    TH1DBootstrap* h_sub_jet_pt_calib_cent_all_bs =
-        new TH1DBootstrap("h_sub_jet_pt_calib_cent_all_bs", "",
-                          n_ptbinjet_calib, ptbinjet_calib, kNReplicas, bsgen);
-    TH1DBootstrap* h_sub_jet_pt_calib_cent_bs[nCentBins];
-    for (int ic = 0; ic < nCentBins; ++ic) {
-        h_sub_jet_pt_calib_cent_bs[ic] =
-            new TH1DBootstrap(Form("h_sub_jet_pt_calib_cent_%d_bs", ic), "",
-                              n_ptbinjet_calib, ptbinjet_calib, kNReplicas, bsgen);
-    }
-    h_sub_jet_pt_calib_cent_all_bs->Sumw2();
-    for (int ic = 0; ic < nCentBins; ++ic) h_sub_jet_pt_calib_cent_bs[ic]->Sumw2();
+    TH1DBootstrap* h_sub_jet_pt_calib_cent_all_bs [kNR];
+    TH1DBootstrap* h_sub_jet_pt_calib_cent_bs     [kNR][nCentBins];
 
-    TH1D* h_sub_jet_pt_calib_jes_up_cent_all   = new TH1D("h_sub_jet_pt_calib_jes_up_cent_all",   "", n_ptbinjet_calib, ptbinjet_calib);
-    TH1D* h_sub_jet_pt_calib_jes_down_cent_all = new TH1D("h_sub_jet_pt_calib_jes_down_cent_all", "", n_ptbinjet_calib, ptbinjet_calib);
-    TH1D* h_sub_jet_pt_calib_jes_up_cent[nCentBins];
-    TH1D* h_sub_jet_pt_calib_jes_down_cent[nCentBins];
-    for (int ic = 0; ic < nCentBins; ++ic) {
-        h_sub_jet_pt_calib_jes_up_cent[ic]   = new TH1D(Form("h_sub_jet_pt_calib_jes_up_cent_%d",   ic), "", n_ptbinjet_calib, ptbinjet_calib);
-        h_sub_jet_pt_calib_jes_down_cent[ic] = new TH1D(Form("h_sub_jet_pt_calib_jes_down_cent_%d", ic), "", n_ptbinjet_calib, ptbinjet_calib);
-    }
-    h_sub_jet_pt_calib_jes_up_cent_all->Sumw2();
-    h_sub_jet_pt_calib_jes_down_cent_all->Sumw2();
-    for (int ic = 0; ic < nCentBins; ++ic) {
-        h_sub_jet_pt_calib_jes_up_cent[ic]->Sumw2();
-        h_sub_jet_pt_calib_jes_down_cent[ic]->Sumw2();
+    for (int r = 0; r < kNR; ++r) {
+        const char* rs = kJetRSuffix[r];
+        h_sub_jet_pt_calib_cent_all[r]          = new TH1D(Form("h_sub_jet_pt_calib_cent_all_%s", rs), "", n_ptbinjet_calib, ptbinjet_calib);
+        h_sub_jet_pt_calib_fine_cent_all[r]     = new TH1D(Form("h_sub_jet_pt_calib_fine_cent_all_%s", rs), "", n_ptbinjet_calib_fine, ptbinjet_calib_fine);
+        h_sub_jet_pt_calib_cent_all_raw[r]      = new TH1D(Form("h_sub_jet_pt_calib_cent_all_raw_%s", rs), "", n_ptbinjet_calib, ptbinjet_calib);
+        h_sub_jet_pt_calib_fine_cent_all_raw[r] = new TH1D(Form("h_sub_jet_pt_calib_fine_cent_all_raw_%s", rs), "", n_ptbinjet_calib_fine, ptbinjet_calib_fine);
+        h_sub_jet_pt_calib_jes_up_cent_all[r]   = new TH1D(Form("h_sub_jet_pt_calib_jes_up_cent_all_%s", rs), "", n_ptbinjet_calib, ptbinjet_calib);
+        h_sub_jet_pt_calib_jes_down_cent_all[r] = new TH1D(Form("h_sub_jet_pt_calib_jes_down_cent_all_%s", rs), "", n_ptbinjet_calib, ptbinjet_calib);
+        h_sub_jet_pt_calib_cent_all_bs[r]       = new TH1DBootstrap(Form("h_sub_jet_pt_calib_cent_all_bs_%s", rs), "",
+                                                                     n_ptbinjet_calib, ptbinjet_calib, kNReplicas, bsgen);
+        for (int ic = 0; ic < nCentBins; ++ic) {
+            h_sub_jet_pt_calib_cent[r][ic]           = new TH1D(Form("h_sub_jet_pt_calib_cent_%d_%s", ic, rs), "", n_ptbinjet_calib, ptbinjet_calib);
+            h_sub_jet_pt_calib_fine_cent[r][ic]      = new TH1D(Form("h_sub_jet_pt_calib_fine_cent_%d_%s", ic, rs), "", n_ptbinjet_calib_fine, ptbinjet_calib_fine);
+            h_sub_jet_pt_calib_cent_raw[r][ic]       = new TH1D(Form("h_sub_jet_pt_calib_cent_%d_raw_%s", ic, rs), "", n_ptbinjet_calib, ptbinjet_calib);
+            h_sub_jet_pt_calib_fine_cent_raw[r][ic]  = new TH1D(Form("h_sub_jet_pt_calib_fine_cent_%d_raw_%s", ic, rs), "", n_ptbinjet_calib_fine, ptbinjet_calib_fine);
+            h_sub_jet_pt_calib_jes_up_cent[r][ic]    = new TH1D(Form("h_sub_jet_pt_calib_jes_up_cent_%d_%s", ic, rs), "", n_ptbinjet_calib, ptbinjet_calib);
+            h_sub_jet_pt_calib_jes_down_cent[r][ic]  = new TH1D(Form("h_sub_jet_pt_calib_jes_down_cent_%d_%s", ic, rs), "", n_ptbinjet_calib, ptbinjet_calib);
+            h_sub_jet_pt_calib_cent_bs[r][ic]        = new TH1DBootstrap(Form("h_sub_jet_pt_calib_cent_%d_bs_%s", ic, rs), "",
+                                                                          n_ptbinjet_calib, ptbinjet_calib, kNReplicas, bsgen);
+        }
+
+        h_sub_jet_pt_calib_cent_all[r]->Sumw2();
+        h_sub_jet_pt_calib_fine_cent_all[r]->Sumw2();
+        h_sub_jet_pt_calib_cent_all_raw[r]->Sumw2();
+        h_sub_jet_pt_calib_fine_cent_all_raw[r]->Sumw2();
+        h_sub_jet_pt_calib_jes_up_cent_all[r]->Sumw2();
+        h_sub_jet_pt_calib_jes_down_cent_all[r]->Sumw2();
+        h_sub_jet_pt_calib_cent_all_bs[r]->Sumw2();
+        for (int ic = 0; ic < nCentBins; ++ic) {
+            h_sub_jet_pt_calib_cent[r][ic]->Sumw2();
+            h_sub_jet_pt_calib_fine_cent[r][ic]->Sumw2();
+            h_sub_jet_pt_calib_cent_raw[r][ic]->Sumw2();
+            h_sub_jet_pt_calib_fine_cent_raw[r][ic]->Sumw2();
+            h_sub_jet_pt_calib_jes_up_cent[r][ic]->Sumw2();
+            h_sub_jet_pt_calib_jes_down_cent[r][ic]->Sumw2();
+            h_sub_jet_pt_calib_cent_bs[r][ic]->Sumw2();
+        }
     }
 
     Long64_t nentries = t->GetEntries();
@@ -363,53 +370,60 @@ void MakeInputDataRecoHistJet(bool isMB=false, bool applyDijetCut=true, bool app
 
         bsgen->Generate(0, static_cast<UInt_t>(i));
 
-        const bool IsDijet = isdijet;
-
-        int thiscentbin = FindCentBin(mbd_charge_sum);
-        for (int j = 0; j < nJetsSub; ++j) {
-            if(applyDijetCut && !IsDijet) continue;
-            if (jet_sub_pt[j] < jet_lead_pt_cut) continue;
-            if (std::abs(jet_sub_eta[j]) >= jet_eta_cut) continue;
-            if (applyEmcalFracCut && !PassJetEmcalMinFractionCut(jet_sub_emcalfrac[j])) continue;
-            if (applyEmcalFracCutNoUpper && !PassJetEmcalMinOnlyCut(jet_sub_emcalfrac[j])) continue;
-            const double jet_sub_calib_pt_corr = ApplyOOInSituJESCorrection(jet_sub_calib_pt[j]);
-
-            double timing_for_cut = jet_sub_mbd_time[j];
-            if (applyTimeShiftCorrection && f_timing_shift) {
-                timing_for_cut -= f_timing_shift->Eval(jet_sub_emcalfrac[j]);
+        int thiscentbin = FindCentBin(centbin);
+        for (int r = 0; r < kNR; ++r) {
+            if (applyDijetCut && !isdijet[r]) continue;
+            double lead_sub_calib_pt = -1.0;
+            for (int j = 0; j < nJetsSub[r]; ++j) {
+                if (jet_sub_e[r][j] < 0) continue;
+                if (jet_sub_calib_pt[r][j] > lead_sub_calib_pt) lead_sub_calib_pt = jet_sub_calib_pt[r][j];
             }
-            const bool pass_nominal_window = std::abs(timing_for_cut) < kSubJetMbdTimeCut;
-            if (applyTimeShiftCorrection) {
-                if (!pass_nominal_window) continue;
-            } else {
-                if (FailJetMbdTimingCut(timing_for_cut)) continue;
-            }
+            const double trig_eff = (lead_sub_calib_pt > 0.0) ? f_trig_eff[r]->Eval(lead_sub_calib_pt) : 1.0;
+            const double w_trig = (trig_eff > 0.0) ? 1.0 / trig_eff : 1.0;
+            for (int j = 0; j < nJetsSub[r]; ++j) {
+                if (jet_sub_pt[r][j] < jet_lead_pt_cut) continue;
+                if (std::abs(jet_sub_eta[r][j]) >= jet_eta_cut_r[r]) continue;
+                if (applyEmcalFracCut && !PassJetEmcalMinFractionCut(jet_sub_emcalfrac[r][j])) continue;
+                if (applyEmcalFracCutNoUpper && !PassJetEmcalMinOnlyCut(jet_sub_emcalfrac[r][j])) continue;
+                const double jet_sub_calib_pt_corr = ApplyOOInSituJESCorrection(jet_sub_calib_pt[r][j], r);
 
-            const double timing_eff_weight = applyTimeShiftCorrection
-                ? get_timing_efficiency_weight(h_timing_efficiency.get(), jet_sub_calib_pt_corr)
-                : 1.0;
-            const double w_all = get_mbd_eff_weight(f_mbd_eff_all, jet_sub_e[j]) * timing_eff_weight;
+                double timing_for_cut = jet_sub_mbd_time[r][j];
+                if (applyTimeShiftCorrection && f_timing_shift[r]) {
+                    timing_for_cut -= f_timing_shift[r]->Eval(jet_sub_emcalfrac[r][j]);
+                }
+                const bool pass_nominal_window = std::abs(timing_for_cut) < kSubJetMbdTimeCut;
+                if (applyTimeShiftCorrection) {
+                    if (!pass_nominal_window) continue;
+                } else {
+                    if (FailJetMbdTimingCut(timing_for_cut)) continue;
+                }
 
-            h_sub_jet_pt_calib_cent_all_raw->Fill(jet_sub_calib_pt_corr);
-            h_sub_jet_pt_calib_fine_cent_all_raw->Fill(jet_sub_calib_pt_corr);
-            h_sub_jet_pt_calib_cent_all->Fill(jet_sub_calib_pt_corr, w_all);
-            h_sub_jet_pt_calib_fine_cent_all->Fill(jet_sub_calib_pt_corr, w_all);
-            h_sub_jet_pt_calib_cent_all_bs->Fill(jet_sub_calib_pt_corr, w_all);
+                const double timing_eff_weight = applyTimeShiftCorrection
+                    ? get_timing_efficiency_weight(h_timing_efficiency[r].get(), jet_sub_calib_pt_corr)
+                    : 1.0;
+                const double w_all = get_mbd_eff_weight(f_mbd_eff_all, jet_sub_e[r][j]) * timing_eff_weight * w_trig;
 
-            const double jet_sub_calib_pt_jes_up   = apply_jes_var(f_jes_up,   jet_sub_calib_pt[j]);
-            const double jet_sub_calib_pt_jes_down = apply_jes_var(f_jes_down, jet_sub_calib_pt[j]);
-            h_sub_jet_pt_calib_jes_up_cent_all->Fill(jet_sub_calib_pt_jes_up,   w_all);
-            h_sub_jet_pt_calib_jes_down_cent_all->Fill(jet_sub_calib_pt_jes_down, w_all);
+                h_sub_jet_pt_calib_cent_all_raw[r]->Fill(jet_sub_calib_pt_corr);
+                h_sub_jet_pt_calib_fine_cent_all_raw[r]->Fill(jet_sub_calib_pt_corr);
+                h_sub_jet_pt_calib_cent_all[r]->Fill(jet_sub_calib_pt_corr, w_all);
+                h_sub_jet_pt_calib_fine_cent_all[r]->Fill(jet_sub_calib_pt_corr, w_all);
+                h_sub_jet_pt_calib_cent_all_bs[r]->Fill(jet_sub_calib_pt_corr, w_all);
 
-            if (thiscentbin != -1) {
-                const double w_cent = get_mbd_eff_weight(f_mbd_eff_cent[thiscentbin], jet_sub_e[j]) * timing_eff_weight;
-                h_sub_jet_pt_calib_cent_raw[thiscentbin]->Fill(jet_sub_calib_pt_corr);
-                h_sub_jet_pt_calib_fine_cent_raw[thiscentbin]->Fill(jet_sub_calib_pt_corr);
-                h_sub_jet_pt_calib_cent[thiscentbin]->Fill(jet_sub_calib_pt_corr, w_cent);
-                h_sub_jet_pt_calib_fine_cent[thiscentbin]->Fill(jet_sub_calib_pt_corr, w_cent);
-                h_sub_jet_pt_calib_cent_bs[thiscentbin]->Fill(jet_sub_calib_pt_corr, w_cent);
-                h_sub_jet_pt_calib_jes_up_cent[thiscentbin]->Fill(jet_sub_calib_pt_jes_up,   w_cent);
-                h_sub_jet_pt_calib_jes_down_cent[thiscentbin]->Fill(jet_sub_calib_pt_jes_down, w_cent);
+                const double jet_sub_calib_pt_jes_up   = ApplyOOInSituJESCorrection(jet_sub_calib_pt[r][j], r, +1);
+                const double jet_sub_calib_pt_jes_down = ApplyOOInSituJESCorrection(jet_sub_calib_pt[r][j], r, -1);
+                h_sub_jet_pt_calib_jes_up_cent_all[r]->Fill(jet_sub_calib_pt_jes_up,   w_all);
+                h_sub_jet_pt_calib_jes_down_cent_all[r]->Fill(jet_sub_calib_pt_jes_down, w_all);
+
+                if (thiscentbin != -1) {
+                    const double w_cent = get_mbd_eff_weight(f_mbd_eff_cent[thiscentbin], jet_sub_e[r][j]) * timing_eff_weight * w_trig;
+                    h_sub_jet_pt_calib_cent_raw[r][thiscentbin]->Fill(jet_sub_calib_pt_corr);
+                    h_sub_jet_pt_calib_fine_cent_raw[r][thiscentbin]->Fill(jet_sub_calib_pt_corr);
+                    h_sub_jet_pt_calib_cent[r][thiscentbin]->Fill(jet_sub_calib_pt_corr, w_cent);
+                    h_sub_jet_pt_calib_fine_cent[r][thiscentbin]->Fill(jet_sub_calib_pt_corr, w_cent);
+                    h_sub_jet_pt_calib_cent_bs[r][thiscentbin]->Fill(jet_sub_calib_pt_corr, w_cent);
+                    h_sub_jet_pt_calib_jes_up_cent[r][thiscentbin]->Fill(jet_sub_calib_pt_jes_up,   w_cent);
+                    h_sub_jet_pt_calib_jes_down_cent[r][thiscentbin]->Fill(jet_sub_calib_pt_jes_down, w_cent);
+                }
             }
         }
     }
@@ -417,9 +431,12 @@ void MakeInputDataRecoHistJet(bool isMB=false, bool applyDijetCut=true, bool app
     const bool apply_bkg_purity = (!applyDijetCut && !isMB);
     if (apply_bkg_purity) {
         wf->cd();
-        h_sub_jet_pt_calib_cent_all->Write("h_sub_jet_pt_calib_cent_all_mbdeffcorr");
-        for (int ic = 0; ic < nCentBins; ++ic) {
-            h_sub_jet_pt_calib_cent[ic]->Write(Form("h_sub_jet_pt_calib_cent_%d_mbdeffcorr", ic));
+        for (int r = 0; r < kNR; ++r) {
+            const char* rs = kJetRSuffix[r];
+            h_sub_jet_pt_calib_cent_all[r]->Write(Form("h_sub_jet_pt_calib_cent_all_mbdeffcorr_%s", rs));
+            for (int ic = 0; ic < nCentBins; ++ic) {
+                h_sub_jet_pt_calib_cent[r][ic]->Write(Form("h_sub_jet_pt_calib_cent_%d_mbdeffcorr_%s", ic, rs));
+            }
         }
         const std::string bkgpur_path = Form("../BkgPurity/bkgpurity_fit_isMB%d%s.root",
                                               static_cast<int>(isMB), emfrac_suffix);
@@ -428,25 +445,28 @@ void MakeInputDataRecoHistJet(bool isMB=false, bool applyDijetCut=true, bool app
             std::cerr << "WARNING: failed to open " << bkgpur_path
                       << "; canonical dijet0 hists will not be purity-multiplied" << std::endl;
         } else {
-            TH1D* hp_all = static_cast<TH1D*>(fpur->Get("h_purity_window_cent_all"));
-            if (hp_all) {
-                h_sub_jet_pt_calib_cent_all->Multiply(hp_all);
-                h_sub_jet_pt_calib_jes_up_cent_all->Multiply(hp_all);
-                h_sub_jet_pt_calib_jes_down_cent_all->Multiply(hp_all);
-                MultiplyBootstrapByTH1(h_sub_jet_pt_calib_cent_all_bs, hp_all);
-            } else {
-                std::cerr << "Missing h_purity_window_cent_all in " << bkgpur_path << std::endl;
-            }
-            for (int ic = 0; ic < nCentBins; ++ic) {
-                TH1D* hp = static_cast<TH1D*>(fpur->Get(Form("h_purity_window_cent_%d", ic)));
-                if (hp) {
-                    h_sub_jet_pt_calib_cent[ic]->Multiply(hp);
-                    h_sub_jet_pt_calib_jes_up_cent[ic]->Multiply(hp);
-                    h_sub_jet_pt_calib_jes_down_cent[ic]->Multiply(hp);
-                    MultiplyBootstrapByTH1(h_sub_jet_pt_calib_cent_bs[ic], hp);
+            for (int r = 0; r < kNR; ++r) {
+                const char* rs = kJetRSuffix[r];
+                TH1D* hp_all = static_cast<TH1D*>(fpur->Get(Form("h_purity_window_cent_all_%s", rs)));
+                if (hp_all) {
+                    h_sub_jet_pt_calib_cent_all[r]->Multiply(hp_all);
+                    h_sub_jet_pt_calib_jes_up_cent_all[r]->Multiply(hp_all);
+                    h_sub_jet_pt_calib_jes_down_cent_all[r]->Multiply(hp_all);
+                    MultiplyBootstrapByTH1(h_sub_jet_pt_calib_cent_all_bs[r], hp_all);
                 } else {
-                    std::cerr << "Missing h_purity_window_cent_" << ic
-                              << " in " << bkgpur_path << std::endl;
+                    std::cerr << "Missing h_purity_window_cent_all_" << rs << " in " << bkgpur_path << std::endl;
+                }
+                for (int ic = 0; ic < nCentBins; ++ic) {
+                    TH1D* hp = static_cast<TH1D*>(fpur->Get(Form("h_purity_window_cent_%d_%s", ic, rs)));
+                    if (hp) {
+                        h_sub_jet_pt_calib_cent[r][ic]->Multiply(hp);
+                        h_sub_jet_pt_calib_jes_up_cent[r][ic]->Multiply(hp);
+                        h_sub_jet_pt_calib_jes_down_cent[r][ic]->Multiply(hp);
+                        MultiplyBootstrapByTH1(h_sub_jet_pt_calib_cent_bs[r][ic], hp);
+                    } else {
+                        std::cerr << "Missing h_purity_window_cent_" << ic << "_" << rs
+                                  << " in " << bkgpur_path << std::endl;
+                    }
                 }
             }
             fpur->Close();
@@ -454,38 +474,41 @@ void MakeInputDataRecoHistJet(bool isMB=false, bool applyDijetCut=true, bool app
     }
 
     wf->cd();
-    for (int ic = 0; ic < nCentBins; ++ic) {
-        h_sub_jet_pt_calib_cent_raw[ic]->Write();
-        h_sub_jet_pt_calib_fine_cent_raw[ic]->Write();
-        h_sub_jet_pt_calib_cent[ic]->Write();
-        h_sub_jet_pt_calib_fine_cent[ic]->Write();
-        if (!apply_bkg_purity) {
-            h_sub_jet_pt_calib_cent[ic]->Write(Form("h_sub_jet_pt_calib_cent_%d_mbdeffcorr", ic));
+    for (int r = 0; r < kNR; ++r) {
+        const char* rs = kJetRSuffix[r];
+        for (int ic = 0; ic < nCentBins; ++ic) {
+            h_sub_jet_pt_calib_cent_raw[r][ic]->Write();
+            h_sub_jet_pt_calib_fine_cent_raw[r][ic]->Write();
+            h_sub_jet_pt_calib_cent[r][ic]->Write();
+            h_sub_jet_pt_calib_fine_cent[r][ic]->Write();
+            if (!apply_bkg_purity) {
+                h_sub_jet_pt_calib_cent[r][ic]->Write(Form("h_sub_jet_pt_calib_cent_%d_mbdeffcorr_%s", ic, rs));
+            }
+            h_sub_jet_pt_calib_fine_cent[r][ic]->Write(Form("h_sub_jet_pt_calib_fine_cent_%d_mbdeffcorr_%s", ic, rs));
         }
-        h_sub_jet_pt_calib_fine_cent[ic]->Write(Form("h_sub_jet_pt_calib_fine_cent_%d_mbdeffcorr", ic));
-    }
-    h_sub_jet_pt_calib_cent_all_raw->Write();
-    h_sub_jet_pt_calib_fine_cent_all_raw->Write();
-    h_sub_jet_pt_calib_cent_all->Write();
-    h_sub_jet_pt_calib_fine_cent_all->Write();
-    if (!apply_bkg_purity) {
-        h_sub_jet_pt_calib_cent_all->Write("h_sub_jet_pt_calib_cent_all_mbdeffcorr");
-    }
-    h_sub_jet_pt_calib_fine_cent_all->Write("h_sub_jet_pt_calib_fine_cent_all_mbdeffcorr");
-    h_sub_jet_pt_calib_jes_up_cent_all->Write();
-    h_sub_jet_pt_calib_jes_down_cent_all->Write();
-    for (int ic = 0; ic < nCentBins; ++ic) {
-        h_sub_jet_pt_calib_jes_up_cent[ic]->Write();
-        h_sub_jet_pt_calib_jes_down_cent[ic]->Write();
+        h_sub_jet_pt_calib_cent_all_raw[r]->Write();
+        h_sub_jet_pt_calib_fine_cent_all_raw[r]->Write();
+        h_sub_jet_pt_calib_cent_all[r]->Write();
+        h_sub_jet_pt_calib_fine_cent_all[r]->Write();
+        if (!apply_bkg_purity) {
+            h_sub_jet_pt_calib_cent_all[r]->Write(Form("h_sub_jet_pt_calib_cent_all_mbdeffcorr_%s", rs));
+        }
+        h_sub_jet_pt_calib_fine_cent_all[r]->Write(Form("h_sub_jet_pt_calib_fine_cent_all_mbdeffcorr_%s", rs));
+        h_sub_jet_pt_calib_jes_up_cent_all[r]->Write();
+        h_sub_jet_pt_calib_jes_down_cent_all[r]->Write();
+        for (int ic = 0; ic < nCentBins; ++ic) {
+            h_sub_jet_pt_calib_jes_up_cent[r][ic]->Write();
+            h_sub_jet_pt_calib_jes_down_cent[r][ic]->Write();
+        }
+        h_sub_jet_pt_calib_cent_all_bs[r]->Write();
+        for (int ic = 0; ic < nCentBins; ++ic) {
+            h_sub_jet_pt_calib_cent_bs[r][ic]->Write();
+        }
     }
     TParameter<int>("has_mbd_efficiency_correction", 1).Write();
     TParameter<int>("has_timing_shift_correction", applyTimeShiftCorrection ? 1 : 0).Write();
     TParameter<int>("has_timing_efficiency_correction", applyTimeShiftCorrection ? 1 : 0).Write();
-
-    h_sub_jet_pt_calib_cent_all_bs->Write();
-    for (int ic = 0; ic < nCentBins; ++ic) {
-        h_sub_jet_pt_calib_cent_bs[ic]->Write();
-    }
+    TParameter<int>("kNR", kNR).Write();
 
     wf->Close();
     f->Close();

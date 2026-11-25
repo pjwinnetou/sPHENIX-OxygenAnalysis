@@ -1,8 +1,3 @@
-// bintest: overlay RAA / RCP from the truncated-reco unfolding vs the nominal
-// final-spectra output. Reads:
-//   - ../../FinalSpectra/final_spectra_OO_dijet0_ptrecoweight0.root (nominal)
-//   - ./final_spectra_OO_bintest_dijet0_ptrecoweight0.root (this dir)
-// Writes a single PDF: bintest_vs_nominal.pdf
 
 #include <iostream>
 #include <string>
@@ -63,7 +58,6 @@ void draw_bintest_vs_nominal()
   TCanvas* c = new TCanvas("c_bintest", "bintest vs nominal", 2000, 1000);
   c->Divide(4, 2);
 
-  // ===== Pad 1: RAA cent_all =====
   c->cd(1);
   TGraphAsymmErrors* gnom_all = dynamic_cast<TGraphAsymmErrors*>(fnom->Get("graa"));
   TGraphAsymmErrors* gtrn_all = dynamic_cast<TGraphAsymmErrors*>(ftrn->Get("graa"));
@@ -91,7 +85,6 @@ void draw_bintest_vs_nominal()
   t1->SetTextSize(0.05);
   t1->Draw();
 
-  // ===== Pads 2-5: RAA per centrality =====
   const char* cent_labels[4] = {"0-20% (cent0)", "20-40% (cent1)", "40-60% (cent2)", "60-80% (cent3)"};
   const int cent_marker[4] = {kFullCircle, kFullCircle, kFullCircle, kFullCircle};
   const int cent_color[4] = {color[0], color[1], color[2], color[3]};
@@ -126,7 +119,6 @@ void draw_bintest_vs_nominal()
     tx->Draw();
   }
 
-  // ===== Pad 6: RCP (cent_i / cent3 — 60-80% reference) =====
   c->cd(6);
   TH1D* frame_rcp = new TH1D("frame_rcp", ";p_{T}^{truth} [GeV];R_{CP} (ref 60-80%)", 1, xrangemin, xrangemax);
   frame_rcp->SetMinimum(0.0);
@@ -154,7 +146,6 @@ void draw_bintest_vs_nominal()
     lg2->AddEntry(hcp_trn[ic], Form("%s bintest", rcp_labels[ic]), "lp");
   }
 
-  // ===== Pad 7: RCP_lowcent (cent0,1 / cent2 — 40-60% reference) =====
   c->cd(7);
   TH1D* frame_rcp_lc = new TH1D("frame_rcp_lc", ";p_{T}^{truth} [GeV];R_{CP} (ref 40-60%)", 1, xrangemin, xrangemax);
   frame_rcp_lc->SetMinimum(0.0);

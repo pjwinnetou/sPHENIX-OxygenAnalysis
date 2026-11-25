@@ -12,6 +12,7 @@
 #include "TSystem.h"
 
 #include "/sphenix/user/jpark4/Utility/Style_jaebeom.h"
+#include "../../Headers/jettreesetup.h"
 
 namespace
 {
@@ -19,11 +20,11 @@ namespace
   const char* cent_labels[5] = {"0-100%", "0-20%", "20-40%", "40-60%", "60-80%"};
   constexpr const char* kFormSigmoid5 = "([0] + [1]/(1.+exp((x-[2])/[3]))) * (1. + [4]*x)";
 
-  TF1* fetch_nominal_fit(TFile* f, const char* label)
+  TF1* fetch_nominal_fit(TFile* f, const char* label, const char* rSuffix)
   {
     const char* candidates[] = {"sigmoid", "lin_gauss", "poly2_gaus", "pol3", "pol4"};
     for (const char* sfx : candidates) {
-      TF1* fn = static_cast<TF1*>(f->Get(Form("f_prior_weight_%s_%s", label, sfx)));
+      TF1* fn = static_cast<TF1*>(f->Get(Form("f_prior_weight_%s_%s_%s", label, sfx, rSuffix)));
       if (fn) return fn;
     }
     return nullptr;
@@ -43,10 +44,11 @@ namespace
   }
 
   void draw_fit(TH1D* hnom, TH1D* hshift, TF1* fnom, TF1* fshift,
-                const char* var, const char* label, const int dijet_num)
+                const char* var, const char* label, const int dijet_num,
+                const char* rSuffix)
   {
     gSystem->mkdir(Form("plots_prior_coherent_%s_dijet%d_ptrecoweight0", var, dijet_num), true);
-    TCanvas* c = new TCanvas(Form("c_prior_coherent_%s_%s_dijet%d", var, label, dijet_num), "", 800, 600);
+    TCanvas* c = new TCanvas(Form("c_prior_coherent_%s_%s_%s_dijet%d", var, label, rSuffix, dijet_num), "", 800, 600);
     c->SetTicks(1, 1);
     c->SetLeftMargin(0.13);
     c->SetRightMargin(0.04);
@@ -100,10 +102,10 @@ namespace
     drawText(isel < 5 ? cent_labels[isel] : label, 0.71, 0.77, kBlack, 16);
     drawText(dijet_num == 0 ? "No dijet cut" : "Dijet cut", 0.71, 0.72, kBlack, 16);
 
-    c->SaveAs(Form("plots_prior_coherent_%s_dijet%d_ptrecoweight0/c_prior_weight_%s.pdf",
-                   var, dijet_num, label));
-    c->SaveAs(Form("plots_prior_coherent_%s_dijet%d_ptrecoweight0/c_prior_weight_%s_%s_dijet%d_ptrecoweight0.pdf",
-                   var, dijet_num, var, label, dijet_num));
+    c->SaveAs(Form("plots_prior_coherent_%s_dijet%d_ptrecoweight0/c_prior_weight_%s_%s.pdf",
+                   var, dijet_num, label, rSuffix));
+    c->SaveAs(Form("plots_prior_coherent_%s_dijet%d_ptrecoweight0/c_prior_weight_%s_%s_%s_dijet%d_ptrecoweight0.pdf",
+                   var, dijet_num, var, label, rSuffix, dijet_num));
     delete c;
   }
 }
@@ -139,40 +141,33 @@ void derive_prior_weights_coherent(const char* var = "up", bool applyDijetCut = 
     return;
   }
 
-  for (int isel = 0; isel < 5; ++isel) {
-    TH1D* hnom = static_cast<TH1D*>(fin->Get(Form("h_prior_weight_%s", labels[isel])));
-    TF1* fnom_in = fetch_nominal_fit(fin, labels[isel]);
-    if (!hnom || !fnom_in) {
-      std::cerr << "derive_prior_weights_coherent: missing nominal prior inputs for "
-                << labels[isel] << std::endl;
-      continue;
+  for (int r = 0; r < kNR; ++r) {
+    const char* rs = kJetRSuffix[r];
+    for (int isel = 0; isel < 5; ++isel) {
+      TH1D* hnom = static_cast<TH1D*>(fin->Get(Form("h_prior_weight_%s_%s", labels[isel], rs)));
+      TF1* fnom_in = fetch_nominal_fit(fin, labels[isel], rs);
+      if (!hnom || !fnom_in) {
+        std::cerr << "derive_prior_weights_coherent: missing nominal prior inputs for "
+                  << labels[isel] << " " << rs << std::endl;
+        continue;
+      }
+
+      TH1D* hshift = shifted_hist(hnom, Form("h_prior_weight_%s_%s", labels[isel], rs), sign);
+
+      const char* fit_suffix = "lin_gauss";
+      TF1* fshift = static_cast<TF1*>(fnom_in->Clone(Form("f_prior_weight_%s_%s_%s", labels[isel], fit_suffix, rs)));
+      double fit_xmin = 0.0, fit_xmax = 0.0;
+      fnom_in->GetRange(fit_xmin, fit_xmax);   // same fit range as the nominal prior fit
+      fshift->SetRange(fit_xmin, fit_xmax);
+      hshift->Fit(fshift, "QR0");
+
+      TF1* fnom = static_cast<TF1*>(fnom_in->Clone(Form("f_nominal_draw_%s_%s", labels[isel], rs)));
+      draw_fit(hnom, hshift, fnom, fshift, var, labels[isel], dijet_num, rs);
+
+      fout->cd();
+      hshift->Write();
+      fshift->Write();
     }
-
-    TH1D* hshift = shifted_hist(hnom, Form("h_prior_weight_%s", labels[isel]), sign);
-
-    const bool use_cent3_down_sigmoid = (sign < 0.0 && isel == 4);
-    const char* fit_suffix = use_cent3_down_sigmoid ? "sigmoid" : (isel == 4 ? "lin_gauss" : "sigmoid");
-    TF1* fshift = nullptr;
-    if (use_cent3_down_sigmoid) {
-      fshift = new TF1(Form("f_prior_weight_%s_%s", labels[isel], fit_suffix), kFormSigmoid5, 10.0, 80.0);
-      fshift->SetParameters(0.45, 0.48, 34.0, 6.5, 0.006);
-      fshift->SetParLimits(0, 0.20, 1.20);
-      fshift->SetParLimits(1, 0.00, 2.00);
-      fshift->SetParLimits(2, 20.0, 70.0);
-      fshift->SetParLimits(3, 1.0, 30.0);
-      fshift->SetParLimits(4, -0.01, 0.01);
-    } else {
-      fshift = static_cast<TF1*>(fnom_in->Clone(Form("f_prior_weight_%s_%s", labels[isel], fit_suffix)));
-    }
-    fshift->SetRange(10.0, 80.0);
-    hshift->Fit(fshift, "QR0");
-
-    TF1* fnom = static_cast<TF1*>(fnom_in->Clone(Form("f_nominal_draw_%s", labels[isel])));
-    draw_fit(hnom, hshift, fnom, fshift, var, labels[isel], dijet_num);
-
-    fout->cd();
-    hshift->Write();
-    fshift->Write();
   }
 
   fout->Close();

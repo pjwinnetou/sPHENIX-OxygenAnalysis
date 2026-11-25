@@ -1,8 +1,3 @@
-// Draw MB histograms from MakeBasicHistsMB.
-// Run from HistMaker/Drawing/:
-//   root -l drawBasicHistsMB.C
-//   drawBasicHistsMB()           -- data only
-//   drawBasicHistsMB(true)       -- data + MC comparison
 
 #include "TROOT.h"
 #include "TFile.h"
@@ -38,9 +33,9 @@ std::vector<CentralityChargeBin> loadCentralityChargeBins()
         return bins;
     }
 
-    Float_t bin = 0.f;
-    Float_t cent_low = 0.f;
-    Float_t cent_high = 0.f;
+    Float_t bin = 0.;
+    Float_t cent_low = 0.;
+    Float_t cent_high = 0.;
     tn->SetBranchAddress("bin", &bin);
     tn->SetBranchAddress("cent_low", &cent_low);
     tn->SetBranchAddress("cent_high", &cent_high);
@@ -48,7 +43,7 @@ std::vector<CentralityChargeBin> loadCentralityChargeBins()
     const Long64_t nentries = tn->GetEntries();
     for (Long64_t i = 0; i < nentries; ++i) {
         tn->GetEntry(i);
-        if (cent_low == 0.f && cent_high == 0.f) continue;
+        if (cent_low == 0. && cent_high == 0.) continue;
         if (cent_high <= cent_low) continue;
         const int cent_bin = static_cast<int>(bin) - 1;
         if (cent_bin < 0) continue;
@@ -114,12 +109,12 @@ void drawBasicHistsMB(bool doComparison = false)
         if (!fm || fm->IsZombie()) { std::cerr << "Error: cannot open ../histmb_isMC1.root" << std::endl; return; }
     }
 
-    // ── style constants ──────────────────────────────────────────────────────
+    // style constants
     const double sphenixposx = 0.61, sphenixposy = 0.87, sphenix_ydiff = 0.07;
     const double xpos = 0.61, ypos = 0.73, ydiff = 0.06;
     const double sphenixposx2d = 0.52, sphenixposy2d = 0.83, sphenix_ydiff2d = 0.065;
 
-    // ── helper: single-histogram canvas ─────────────────────────────────────
+    // helper: single-histogram canvas
     auto make1D = [&](TH1D *h, const char *sampleTag, bool isLogy = false) -> TCanvas * {
         if (!h) return nullptr;
         TCanvas *c = new TCanvas(Form("c_%s_%s", h->GetName(), sampleTag), "", 600, 500);
@@ -140,7 +135,7 @@ void drawBasicHistsMB(bool doComparison = false)
         return c;
     };
 
-    // ── helper: data vs MC comparison canvas ────────────────────────────────
+    // helper: data vs MC comparison canvas
     auto make1DComp = [&](TH1D *hd, TH1D *hm, bool isLogy = false) -> TCanvas * {
         if (!hd || !hm) return nullptr;
         TCanvas *c = new TCanvas(Form("c_comp_%s", hd->GetName()), "", 600, 500);
@@ -162,6 +157,7 @@ void drawBasicHistsMB(bool doComparison = false)
 
         hd->GetXaxis()->CenterTitle(); hd->GetYaxis()->CenterTitle();
         hd->GetYaxis()->SetTitle("Normalized counts");
+        hd->SetMaximum(1.3 * std::max(hd->GetMaximum(), hm->GetMaximum()));
         hd->Draw("Hist");
         hm->Draw("Hist same");
 
@@ -179,7 +175,7 @@ void drawBasicHistsMB(bool doComparison = false)
         return c;
     };
 
-    // ── helper: 2D canvas ────────────────────────────────────────────────────
+    // helper: 2D canvas
     auto make2D = [&](TH2D *h, const char *sampleTag, const char *sampleLabel) -> TCanvas * {
         if (!h) return nullptr;
         TCanvas *c = new TCanvas(Form("c_%s_%s", h->GetName(), sampleTag), "", 650, 500);
@@ -199,7 +195,7 @@ void drawBasicHistsMB(bool doComparison = false)
         return c;
     };
 
-    // ── load data histograms ─────────────────────────────────────────────────
+    // load data histograms
     TH1D *hd_vz               = (TH1D *)fd->Get("h_vz");
     TH1D *hd_vz_nhit          = (TH1D *)fd->Get("h_vz_mbd_nhit");
     TH1D *hd_mbd_charge_sum   = (TH1D *)fd->Get("h_mbd_charge_sum");
@@ -217,7 +213,7 @@ void drawBasicHistsMB(bool doComparison = false)
     if (hd_totalcalo_et) hd_totalcalo_et->GetXaxis()->SetTitle("Total Calo E_{T} [GeV]");
 
     if (doComparison) {
-        // ── comparison plots ─────────────────────────────────────────────────
+        // comparison plots
         TH1D *hm_vz             = (TH1D *)fm->Get("h_vz");
         TH1D *hm_vz_nhit        = (TH1D *)fm->Get("h_vz_mbd_nhit");
         TH1D *hm_mbd_charge_sum = (TH1D *)fm->Get("h_mbd_charge_sum");
@@ -233,7 +229,7 @@ void drawBasicHistsMB(bool doComparison = false)
         }
         if (hm_totalcalo_et) hm_totalcalo_et->GetXaxis()->SetTitle("Total Calo E_{T} [GeV]");
 
-        make1DComp(hd_vz,             hm_vz);
+        make1DComp(hd_vz,             hm_vz, true);
         make1DComp(hd_vz_nhit,        hm_vz_nhit);
         make1DComp(hd_mbd_charge_sum, hm_mbd_charge_sum, true);
         make1DComp(hd_totalemcal_et,  hm_totalemcal_et,  true);
@@ -249,7 +245,7 @@ void drawBasicHistsMB(bool doComparison = false)
         make2D(hm_mbd_time_sn, "hijing", "Hijing");
         make2D(hm_zdc_vs_mbd, "hijing", "Hijing");
     } else {
-        // ── data-only plots ──────────────────────────────────────────────────
+        // data-only plots
         make1D(hd_vz, "data");
         make1D(hd_vz_nhit, "data");
         make1D(hd_mbd_charge_sum, "data", true);

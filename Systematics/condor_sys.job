@@ -1,0 +1,22 @@
+Executable   = /gpfs/mnt/gpfs02/sphenix/user/jpark4/Analysis/Oxygen/sPHENIX-OxygenAnalysis/Systematics/condor_wrapper_sys.sh
+Universe     = vanilla
+Input        = /dev/null
+
+# Args + WORKDIR + tag are set via -append at submit time
+Initialdir   = /gpfs/mnt/gpfs02/sphenix/user/jpark4/Analysis/Oxygen/sPHENIX-OxygenAnalysis/Systematics
+Output       = /gpfs/mnt/gpfs02/sphenix/user/jpark4/Analysis/Oxygen/sPHENIX-OxygenAnalysis/Systematics/log/sys_$(chain).out
+Error        = /gpfs/mnt/gpfs02/sphenix/user/jpark4/Analysis/Oxygen/sPHENIX-OxygenAnalysis/Systematics/log/sys_$(chain).err
+Log          = /tmp/jpark4/sys_$(chain).condorlog
+
+RequestCpus    = 40
+RequestMemory  = 40 GB
+Requirements   = (Cpus >= 40)
+GetEnv         = False
+Notification   = Never
+ShouldTransferFiles = NO
+
+PeriodicHold = (NumJobStarts >= 1 && JobStatus == 1)
+
+Arguments = "$(workdir) $(chain)"
+
+Queue 1

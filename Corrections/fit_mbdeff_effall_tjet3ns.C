@@ -20,11 +20,6 @@
 
 #include "../Headers/basicplotutils.h"
 
-// Twin of fit_mbdeff_effall.C for the t_jet ±3 ns variant. Reads
-// mbdeff_tjet3ns_dijet{0,1}.root and produces both E- and pT-binned fits.
-// Plots land in mbdeff_effall_plots_dijet{0,1}/heffall*_tjet3ns_*.pdf, fits in
-// mbdeff_effall_fits_tjet3ns_dijet{0,1}.root.
-
 namespace
 {
   constexpr const char* kBaseDir =
@@ -166,9 +161,6 @@ namespace
       if (!lab_e.empty())  label = lab_e;
       else if (!lab_pt.empty()) label = lab_pt;
 
-      // file stem: insert "_tjet3ns" before the cent tag, e.g.
-      //   heffall_cent0    → heffall_tjet3ns_cent0
-      //   heffall_pt_cent0 → heffall_pt_tjet3ns_cent0
       std::string stem;
       auto inject = [&](const std::string& pref) {
         return pref + "tjet3ns_" + name.substr(pref.size());

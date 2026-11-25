@@ -1,6 +1,3 @@
-// Fill MC EMCal fraction histograms for draw_emfrac_comparison.C: integrated
-// (h_emcalfrac_mc_all) and per-centrality (h_emcalfrac_mc_cent*) in
-// emfrac_mc_dijet{0,1}.root. Data histograms come from HistMaker ROOT files.
 
 #include <cmath>
 #include <iostream>
@@ -22,7 +19,6 @@ constexpr int kNBins = 100;
 constexpr double kFracLo = 0.0;
 constexpr double kFracHi = 1.0;
 
-// Same edges as HistMaker/MakeBasicHistsJets.cpp (h_sub_jet_emcalfrac_timecut_ptbin_*).
 constexpr double kEmfracPtEdges[] = {19.0, 25.0, 30.0, 40.0, 50.0, 60.0, 70.0};
 constexpr int kNEmfracPtBins = sizeof(kEmfracPtEdges) / sizeof(kEmfracPtEdges[0]) - 1;
 
@@ -53,17 +49,21 @@ double get_vz_weight(TH1D *h_vz_ratio, double vz_value)
 
 void make_emfrac_hists(bool applyETWeight = true, bool applyVZWeight = true, bool usedijetcut=false)
 {
-  TH1D *h_mc_all = book_hist("h_emcalfrac_mc_all");
-  TH1D *h_mc_ptbin[kNEmfracPtBins];
-  for (int ipt = 0; ipt < kNEmfracPtBins; ++ipt) {
-    h_mc_ptbin[ipt] = book_hist(Form("h_emcalfrac_mc_ptbin%d", ipt));
-  }
-  TH1D *h_mc_cent[nCentBins];
-  TH1D *h_mc_cent_ptbin[nCentBins][kNEmfracPtBins];
-  for (int ic = 0; ic < nCentBins; ++ic) {
-    h_mc_cent[ic] = book_hist(Form("h_emcalfrac_mc_cent%d", ic));
+  TH1D *h_mc_all[kNR];
+  TH1D *h_mc_ptbin[kNR][kNEmfracPtBins];
+  TH1D *h_mc_cent[kNR][nCentBins];
+  TH1D *h_mc_cent_ptbin[kNR][nCentBins][kNEmfracPtBins];
+  for (int r = 0; r < kNR; ++r) {
+    const char *rs = kJetRSuffix[r];
+    h_mc_all[r] = book_hist(Form("h_emcalfrac_mc_all_%s", rs));
     for (int ipt = 0; ipt < kNEmfracPtBins; ++ipt) {
-      h_mc_cent_ptbin[ic][ipt] = book_hist(Form("h_emcalfrac_mc_cent%d_ptbin%d", ic, ipt));
+      h_mc_ptbin[r][ipt] = book_hist(Form("h_emcalfrac_mc_ptbin%d_%s", ipt, rs));
+    }
+    for (int ic = 0; ic < nCentBins; ++ic) {
+      h_mc_cent[r][ic] = book_hist(Form("h_emcalfrac_mc_cent%d_%s", ic, rs));
+      for (int ipt = 0; ipt < kNEmfracPtBins; ++ipt) {
+        h_mc_cent_ptbin[r][ic][ipt] = book_hist(Form("h_emcalfrac_mc_cent%d_ptbin%d_%s", ic, ipt, rs));
+      }
     }
   }
 
@@ -121,9 +121,7 @@ void make_emfrac_hists(bool applyETWeight = true, bool applyVZWeight = true, boo
     }
 
     if (!PassAnalysisEventCut(vz, mbd_nhits_south, mbd_nhits_north, mbd_charge_sum)) continue;
-    if (usedijetcut && !isdijet) continue;
 
-    // Calo-ET truth-smear weight is weight #1; vz + MBD ratios follow.
     const double w_calo = GetTruthSumETSmearWeight(static_cast<double>(totaltruth_et));
     double wtot = weight * w_calo;
     if (applyVZWeight) {
@@ -135,31 +133,36 @@ void make_emfrac_hists(bool applyETWeight = true, bool applyVZWeight = true, boo
     if (wtot == 0.0) continue;
 
     const int cent = FindCentBinMC(mbd_charge_sum);
-    for (int j = 0; j < nJetsReco; ++j) {
-      if (jet_reco_e[j] < 0.0) continue;
-      if (jet_reco_pt_calib[j] < kPtMin || jet_reco_pt_calib[j] >= kPtMax) continue;
-      if (std::abs(jet_reco_eta[j]) >= jet_eta_cut) continue;
+    for (int r = 0; r < kNR; ++r) {
+      if (usedijetcut && !isdijet[r]) continue;
+      for (int j = 0; j < nJetsReco[r]; ++j) {
+        if (jet_reco_e[r][j] < 0.0) continue;
+        if (jet_reco_pt_calib[r][j] < kPtMin || jet_reco_pt_calib[r][j] >= kPtMax) continue;
+        if (std::abs(jet_reco_eta[r][j]) >= jet_eta_cut_r[r]) continue;
 
-      const int ipt = emfrac_pt_bin(jet_reco_pt_calib[j]);
+        const int ipt = emfrac_pt_bin(jet_reco_pt_calib[r][j]);
 
-      h_mc_all->Fill(jetfrac_emcal[j], wtot);
-      if (ipt >= 0) h_mc_ptbin[ipt]->Fill(jetfrac_emcal[j], wtot);
-      if (cent >= 0) {
-        h_mc_cent[cent]->Fill(jetfrac_emcal[j], wtot);
-        if (ipt >= 0) h_mc_cent_ptbin[cent][ipt]->Fill(jetfrac_emcal[j], wtot);
+        h_mc_all[r]->Fill(jetfrac_emcal[r][j], wtot);
+        if (ipt >= 0) h_mc_ptbin[r][ipt]->Fill(jetfrac_emcal[r][j], wtot);
+        if (cent >= 0) {
+          h_mc_cent[r][cent]->Fill(jetfrac_emcal[r][j], wtot);
+          if (ipt >= 0) h_mc_cent_ptbin[r][cent][ipt]->Fill(jetfrac_emcal[r][j], wtot);
+        }
       }
     }
   }
 
   TFile *fout = TFile::Open(Form("emfrac_mc_dijet%d.root",usedijetcut), "RECREATE");
-  h_mc_all->Write();
-  for (int ipt = 0; ipt < kNEmfracPtBins; ++ipt) {
-    h_mc_ptbin[ipt]->Write();
-  }
-  for (int ic = 0; ic < nCentBins; ++ic) {
-    h_mc_cent[ic]->Write();
+  for (int r = 0; r < kNR; ++r) {
+    h_mc_all[r]->Write();
     for (int ipt = 0; ipt < kNEmfracPtBins; ++ipt) {
-      h_mc_cent_ptbin[ic][ipt]->Write();
+      h_mc_ptbin[r][ipt]->Write();
+    }
+    for (int ic = 0; ic < nCentBins; ++ic) {
+      h_mc_cent[r][ic]->Write();
+      for (int ipt = 0; ipt < kNEmfracPtBins; ++ipt) {
+        h_mc_cent_ptbin[r][ic][ipt]->Write();
+      }
     }
   }
   fout->Close();

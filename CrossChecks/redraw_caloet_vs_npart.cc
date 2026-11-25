@@ -1,4 +1,3 @@
-// Redraw caloet_vs_npart plots from saved root file with log z scale
 {
   TFile* fin = TFile::Open("caloet_vs_npart.root", "READ");
 

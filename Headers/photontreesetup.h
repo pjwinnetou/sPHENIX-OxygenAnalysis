@@ -1,9 +1,3 @@
-//////////////////////////////////////////////////////////
-// This class has been automatically generated on
-// Mon Mar  2 18:38:22 2026 by ROOT version 6.32.06
-// from TTree tree/
-// found on file: ../Skimmer/outree_skimphoton_data_trigger_photon5_merged.root
-//////////////////////////////////////////////////////////
 
 #ifndef photontreesetup_h
 #define photontreesetup_h
@@ -16,8 +10,6 @@
 
    TTree          *fChain;   //!pointer to the analyzed TTree or TChain
    Int_t           fCurrent; //!current Tree number in a TChain
-
-// Fixed size dimensions of array or collections stored in the TTree if any.
 
    // Declaration of leaf types
    Float16_t       leading_cluster_eta;

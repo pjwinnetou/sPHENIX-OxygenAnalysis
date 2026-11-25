@@ -1,11 +1,3 @@
-// Overlay MC dijet1 vs data dijet1 (tjet3ns variant — no MBD-time subtraction).
-// Reads:
-//   mbdeff_mc_dijet1.root         (MC, heffall_*, heffall_pt_*)
-//   mbdeff_tjet3ns_dijet1.root    (data, |t_jet - shift| < 3 ns)
-// Writes:
-//   mbd_effall_plots_mc_dijet1_vs_data/c_mc_vs_data_heffall(_pt)_*.pdf
-//   compare_mc_vs_data_dijet1.{root,pdf}
-//   compare_mc_vs_data_dijet1_pt.pdf
 
 #include <iostream>
 #include <string>
@@ -38,7 +30,6 @@ void run_one(TFile* fmc, TFile* fdata, TFile* ffit_mc, TFile* ffit_data,
 {
   for (size_t i = 0; i < names.size(); ++i) {
     TH1D* hmc   = static_cast<TH1D*>(fmc  ->Get(names[i].c_str()));
-    // Data hist+graph come from the fit-output file (rebinned to match the fit binning).
     TH1D* hdata = ffit_data ? static_cast<TH1D*>(ffit_data->Get(names[i].c_str()))
                             : static_cast<TH1D*>(fdata    ->Get(names[i].c_str()));
     if (!hmc || !hdata) { std::cerr << "Missing " << names[i] << std::endl; continue; }
@@ -77,8 +68,6 @@ void run_one(TFile* fmc, TFile* fdata, TFile* ffit_mc, TFile* ffit_data,
 
     TH1D* frame = static_cast<TH1D*>(hmc->Clone(Form("hframe_%s_mcvsdata", names[i].c_str())));
     frame->SetDirectory(nullptr); frame->Reset(); frame->SetTitle("");
-    // Suppress the inherited (red) baseline that TH1::Paint draws across the
-    // bottom of an empty histogram with the cloned line color.
     frame->SetLineColor(0); frame->SetLineWidth(0);
     frame->GetXaxis()->SetTitle(cfg.xtitle.c_str());
     frame->GetYaxis()->SetTitle("MBD efficiency");
@@ -94,8 +83,6 @@ void run_one(TFile* fmc, TFile* fdata, TFile* ffit_mc, TFile* ffit_data,
     gdata->Draw("P E1 SAME");
     gmc  ->Draw("P E1 SAME");
 
-    // Draw the fit only over its own fit range (avoids misleading extrapolation
-    // in cent3, which is fit only over [10,30] / [8,25]).
     if (fit_data) {
       fit_data->SetLineColor(kBlack);   fit_data->SetLineWidth(3); fit_data->SetLineStyle(1);
       fit_data->SetFillStyle(0);

@@ -444,7 +444,6 @@ void draw_unfold_baseline(const bool apply_reco_pt_reweight = false, const bool 
     {
       const double top_ymin = h_truth_norm->GetMinimum()*1e-02; 
       const double top_ymax = h_truth_norm->GetMaximum()*1e+02; 
-      //h_truth_norm->GetYaxis()->SetRangeUser(top_ymin, top_ymax);
     }
     h_truth_norm->Draw("E");
     h_unfold_norm->SetLineColor(kRed + 1);

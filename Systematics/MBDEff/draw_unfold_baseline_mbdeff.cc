@@ -315,8 +315,6 @@ void draw_unfold_baseline_mbdeff(bool applyDijetCut = false)
     return;
   }
 
-  // Keep this separate from the physics-input prior file so the nominal-style
-  // diagnostic draw step does not overwrite the MBDEff systematic inputs.
   TFile* fprior = TFile::Open(Form("baseline_prior_weights_mbdeff_dijet%d_ptrecoweight0_draw.root", dijet_num), "RECREATE");
   if (!fprior || fprior->IsZombie()) {
     std::cerr << "draw_unfold_baseline_mbdeff: failed to create diagnostic prior-weight file" << std::endl;

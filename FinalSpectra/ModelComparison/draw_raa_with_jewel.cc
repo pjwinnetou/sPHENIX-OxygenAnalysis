@@ -19,8 +19,6 @@
 
 namespace
 {
-  // Local copy of pp total luminosity; ppAnalysis/Headers/basicplotutils.h cannot
-  // be included alongside ../../Headers/basicplotutils.h (file-scope symbol collisions).
   constexpr double kPpTotalLumiPbInv = 21.27728;
 
   TGraphAsymmErrors* make_syst_graph(TGraphAsymmErrors* gnom, TH1D* h_up, TH1D* h_dn,
@@ -45,8 +43,6 @@ namespace
     return gsys;
   }
 
-  // Per-centrality R_AA + 3 JEWEL variant curves on one canvas. Loads the
-  // matching JEWEL roo_<cent> graph from each of nr/, wr/, 4m/.
   void draw_one_cent(int ic,
                      TGraphAsymmErrors* graa_cent,
                      TH1D* h_sys_up, TH1D* h_sys_dn,
@@ -56,7 +52,7 @@ namespace
     if (!graa_cent) return;
     constexpr double xrangemin    = 19.0;
     constexpr double xrangemax    = 60.0;
-    constexpr double xrangemaxraa = 67.0;   // extended for right-edge boxes (nominal c_raa_cent style)
+    constexpr double xrangemaxraa = 67.0;
     constexpr double maxy_raa     = 2.0;
 
     const char* jewel_subdirs[2] = {"nr", "wr"};
@@ -138,8 +134,6 @@ namespace
 
     dashedLine(xrangemin, 1.0, xrangemaxraa, 1.0, kBlack, 2);
 
-    // Right-edge unity boxes: pp lumi (rightmost, gray) + this-cent ncoll unc.
-    // Widths match nominal c_raa_cent (boxdiffraacent = 1.25).
     const double boxdiff_cent = 1.25;
     TBox* glbpp = new TBox(xrangemaxraa - boxdiff_cent, 1.0 - pplumiuncup,
                            xrangemaxraa,                1.0 + pplumiuncdown);
@@ -153,11 +147,6 @@ namespace
     glbnc->SetFillColorAlpha(colorsys[ic], box_alpha);
     glbnc->Draw("L same");
 
-    // For the most central bins (0-20, 20-40) the data + JEWEL all sit well
-    // below 1, so place both legends in the upper half, side by side: Data on
-    // the left, JEWEL on the right at the same height (parallel). Mid-cent
-    // (40-60) and peripheral (60-80) keep the original lower-JEWEL /
-    // upper-data placement.
     const bool   legends_top   = true;
     const double leg_data_y1   = 0.70;
     const double leg_data_y2   = 0.78;
@@ -194,8 +183,6 @@ namespace
     drawText("|#eta| < 0.7",                        sphenixposx, sphenixposy - 1 * sphenix_ydiff,         1, 19);
     drawText("anti-k_{t} #kern[-0.86]{#it{R}}=0.4", sphenixposx, sphenixposy - 2 * sphenix_ydiff + 0.007, 1, 19);
 
-    // Boxes lowered (axis 1.686/1.774) so they sit on the same row as the
-    // "|#eta| < 0.7" / TAA-unc text at sphenixposy - sphenix_ydiff.
     const double taa_y_lift_axis = -0.05;
     const double xboxdiff = 0.8;
     const double xboxtxt  = 35.6;
@@ -228,7 +215,6 @@ void draw_raa_with_jewel()
     return;
   }
 
-  // ---- inclusive data ----
   TGraphAsymmErrors* graa_in = dynamic_cast<TGraphAsymmErrors*>(fin->Get("graa"));
   if (!graa_in) {
     std::cerr << "draw_raa_with_jewel: graa not found in " << fin_name << ".root" << std::endl;
@@ -237,7 +223,6 @@ void draw_raa_with_jewel()
   }
   TGraphAsymmErrors* graa = static_cast<TGraphAsymmErrors*>(graa_in->Clone("graa_draw"));
 
-  // ---- inclusive systematics ----
   TH1D* h_sys_raa_incl_up = nullptr;
   TH1D* h_sys_raa_incl_dn = nullptr;
   {
@@ -253,7 +238,6 @@ void draw_raa_with_jewel()
     }
   }
 
-  // ---- JEWEL min-bias curves ----
   TFile* fjewel = TFile::Open("roo_oo_rhic200_jewel.root", "READ");
   if (!fjewel || fjewel->IsZombie())
     std::cerr << "draw_raa_with_jewel: could not open roo_oo_rhic200_jewel.root — JEWEL curves skipped\n";
@@ -283,7 +267,6 @@ void draw_raa_with_jewel()
     }
   }
 
-  // ---- canvas ----
   graa->SetMarkerColor(kBlack);
   graa->SetTitle("");
   graa->SetLineColor(kBlack);
@@ -385,7 +368,6 @@ void draw_raa_with_jewel()
 
   c->SaveAs("c_raa_incl_dijet0_ptrecoweight0_with_jewel.pdf");
 
-  // ---- per-centrality R_AA + JEWEL ----
   const char* cent_tag_data [4] = {"020", "2040", "4060", "6080"};
   const char* cent_tag_jewel[4] = {"0020", "2040", "4060", "6080"};
 

@@ -1,18 +1,5 @@
-// check_unfold_iter_total_metric_jer.cc
-//
-// Runs the total-metric iteration selection for a JER-varied unfolding output.
-// Fixed combination: ptrecoweight=false, dijet=false, emfraccut=false.
-//
-// Mirrors Unfolding/check_unfold_iter_total_metric.cc but uses the JER-varied
-// response/purity/efficiency and the nominal data histograms.
-//
-// Usage:
-//   check_unfold_iter_total_metric_jer("jer_up",   3, 9)
-//   check_unfold_iter_total_metric_jer("jer_down",  3, 9)
-//
-// Output: itertotal_{jer_tag}_dijet0_ptrecoweight0_bin{first}to{last}.root
-//   Keys: selected_iter_total_metric_{sel}  (matches nominal format)
 
+#include <algorithm>
 #include <cmath>
 #include <iostream>
 #include <limits>
@@ -29,6 +16,7 @@
 #include "TSystem.h"
 
 #include "/sphenix/user/jpark4/Utility/Style_jaebeom.h"
+#include "../../Headers/jettreesetup.h"
 #include "../../Unfolding/unfold_iter_metric_utils.h"
 
 namespace
@@ -87,34 +75,17 @@ namespace
     return std::sqrt(sum2);
   }
 
-  int first_minimum_bin(TH1D* h, const int cap_iter = 4, const double cap_tol = 0.05)
+  int first_minimum_bin(TH1D* h)
   {
-    // Global minimum
     double minv = std::numeric_limits<double>::infinity();
-    int minbin  = 1;
+    int minbin = 1;
     for (int ib = 1; ib <= h->GetNbinsX(); ++ib) {
       const double v = h->GetBinContent(ib);
       if (!std::isfinite(v) || v < 0.0) continue;
-      if (v < minv) { minv = v; minbin = ib; }
-    }
-    // If global min is within the cap range, no capping needed
-    if (minbin <= cap_iter) return minbin;
-    // Global min is beyond cap: find minimum within iter 1..cap_iter
-    double minv_cap = std::numeric_limits<double>::infinity();
-    int minbin_cap  = 1;
-    for (int ib = 1; ib <= std::min(cap_iter, h->GetNbinsX()); ++ib) {
-      const double v = h->GetBinContent(ib);
-      if (!std::isfinite(v) || v < 0.0) continue;
-      if (v < minv_cap) { minv_cap = v; minbin_cap = ib; }
-    }
-    // If the gain from going beyond cap_iter is < cap_tol relative, use the capped minimum
-    if (minv_cap > 0.0 && (minv_cap - minv) / minv_cap < cap_tol) {
-      std::cout << "  [iter cap] global min at " << minbin
-                << " (total=" << minv << ") vs cap min at " << minbin_cap
-                << " (total=" << minv_cap << "), diff="
-                << 100.0 * (minv_cap - minv) / minv_cap << "% < "
-                << 100.0 * cap_tol << "% → capping at " << minbin_cap << std::endl;
-      return minbin_cap;
+      if (v < minv) {
+        minv = v;
+        minbin = ib;
+      }
     }
     return minbin;
   }
@@ -192,8 +163,8 @@ namespace
 
 void check_unfold_iter_total_metric_jer(
     const char* jer_tag,
-    const int   first_active_bin  = 3,
-    const int   last_active_bin   = 8,
+    const int   first_active_bin  = 4,
+    const int   last_active_bin   = 9,
     const int   n_data_toys       = 1000,
     const int   n_mc_toys         = 1000,
     const int   max_iterations    = 20,
@@ -238,160 +209,182 @@ void check_unfold_iter_total_metric_jer(
 
   const char* cent_text[kSelections] = {"0-100%", "0-20%", "20-40%", "40-60%", "60-80%"};
 
-  for (int isel = 0; isel < kSelections; ++isel) {
-    const std::string suffix = selection_suffix(isel);
-    const std::string slabel = selection_label(isel);
+  for (int r = 0; r < kNR; ++r) {
+    const char* rs = kJetRSuffix[r];
 
-    TH1D* h_data_input     = load_histmaker_data(fdata, isel, Form("h_data_reco_%s_metric_input", slabel.c_str()));
-    TH1D* h_purity         = static_cast<TH1D*>(fnom->Get(Form("h_purity%s_nominal",     suffix.c_str())));
-    TH1D* h_efficiency     = static_cast<TH1D*>(fnom->Get(Form("h_efficiency%s_nominal", suffix.c_str())));
-    TH2D* h_response2d     = static_cast<TH2D*>(fnom->Get(Form("h_response%s_nominal",   suffix.c_str())));
-    TH1D* h_reco_total     = static_cast<TH1D*>(fnom->Get(Form("h_reco_total%s_nominal", suffix.c_str())));
-    TH1D* h_truth_total    = static_cast<TH1D*>(fnom->Get(Form("h_truth_total%s_nominal",suffix.c_str())));
-    RooUnfoldResponse* response_nominal = static_cast<RooUnfoldResponse*>(
-        fnom->Get(Form("response%s_nominal", suffix.c_str())));
+    for (int isel = 0; isel < kSelections; ++isel) {
+      const std::string suffix = selection_suffix(isel);
+      const std::string slabel = selection_label(isel);
 
-    if (!h_data_input || !h_purity || !h_efficiency || !h_response2d ||
-        !h_reco_total || !h_truth_total || !response_nominal) {
-      std::cerr << "check_unfold_iter_total_metric_jer: missing inputs for "
-                << slabel << " (" << jer_tag << ")" << std::endl;
-      delete h_data_input;
-      continue;
-    }
+      TH1D* h_data_input = nullptr;
+      if (isel == 0) {
+        TH1D* h = static_cast<TH1D*>(fdata->Get(Form("h_sub_jet_pt_calib_cent_all_%s", rs)));
+        if (h) h_data_input = static_cast<TH1D*>(h->Clone(Form("h_data_reco_%s_%s_metric_input", slabel.c_str(), rs)));
+      } else {
+        TH1D* h = static_cast<TH1D*>(fdata->Get(Form("h_sub_jet_pt_calib_cent_%d_%s", isel - 1, rs)));
+        if (h) h_data_input = static_cast<TH1D*>(h->Clone(Form("h_data_reco_%s_%s_metric_input", slabel.c_str(), rs)));
+      }
+      if (h_data_input) h_data_input->SetDirectory(nullptr);
+      TH1D* h_purity         = static_cast<TH1D*>(fnom->Get(Form("h_purity%s_nominal_%s",     suffix.c_str(), rs)));
+      TH1D* h_efficiency     = static_cast<TH1D*>(fnom->Get(Form("h_efficiency%s_nominal_%s", suffix.c_str(), rs)));
+      TH2D* h_response2d     = static_cast<TH2D*>(fnom->Get(Form("h_response%s_nominal_%s",   suffix.c_str(), rs)));
+      TH1D* h_reco_total     = static_cast<TH1D*>(fnom->Get(Form("h_reco_total%s_nominal_%s", suffix.c_str(), rs)));
+      TH1D* h_truth_total    = static_cast<TH1D*>(fnom->Get(Form("h_truth_total%s_nominal_%s",suffix.c_str(), rs)));
+      RooUnfoldResponse* response_nominal = static_cast<RooUnfoldResponse*>(
+          fnom->Get(Form("response%s_nominal_%s", suffix.c_str(), rs)));
 
-    // Nominal unfolded spectra at each iteration
-    std::vector<TH1D*> h_nominal(max_iterations + 1, nullptr);
-    for (int iter = 1; iter <= max_iterations; ++iter) {
-      UnfoldResult result = run_full_chain(response_nominal, h_data_input, h_purity, h_efficiency, iter,
-                                           Form("%s_%s_nominal_iter%d", jer_tag, slabel.c_str(), iter));
-      h_nominal[iter] = result.final;
-    }
+      if (!h_data_input || !h_purity || !h_efficiency || !h_response2d ||
+          !h_reco_total || !h_truth_total || !response_nominal) {
+        std::cerr << "check_unfold_iter_total_metric_jer: missing inputs for "
+                  << slabel << " " << rs << " (" << jer_tag << ")" << std::endl;
+        delete h_data_input;
+        continue;
+      }
 
-    // Data-stat toys
-    std::vector<std::vector<double>> data_rms_abs(max_iterations + 1,
+      // Nominal unfolded spectra at each iteration
+      std::vector<TH1D*> h_nominal(max_iterations + 1, nullptr);
+      for (int iter = 1; iter <= max_iterations; ++iter) {
+        UnfoldResult result = run_full_chain(response_nominal, h_data_input, h_purity, h_efficiency, iter,
+                                             Form("%s_%s_%s_nominal_iter%d", jer_tag, slabel.c_str(), rs, iter));
+        h_nominal[iter] = result.final;
+      }
+
+      // Data-stat toys
+      std::vector<std::vector<double>> data_rms_abs(max_iterations + 1,
+                                                    std::vector<double>(n_ptbinjet_truth, 0.0));
+      for (int iter = 1; iter <= max_iterations; ++iter) {
+        std::vector<double> sum(n_ptbinjet_truth, 0.0), sumsq(n_ptbinjet_truth, 0.0);
+        for (int itoy = 0; itoy < n_data_toys; ++itoy) {
+          TH1D* htoy = fluctuate_data_poisson(h_data_input, rng_data,
+                                              Form("h_data_toy_%s_%s_%s_iter%d_toy%d", jer_tag, slabel.c_str(), rs, iter, itoy));
+          UnfoldResult r_res = run_full_chain(response_nominal, htoy, h_purity, h_efficiency, iter,
+                                          Form("%s_%s_%s_data_toy_iter%d_toy%d", jer_tag, slabel.c_str(), rs, iter, itoy));
+          accumulate_rms_vectors(sum, sumsq, r_res.final);
+          delete r_res.final;
+          delete htoy;
+        }
+        data_rms_abs[iter] = rms_from_sums(sum, sumsq, n_data_toys);
+      }
+
+      std::vector<std::vector<double>> mc_rms_abs(max_iterations + 1,
                                                   std::vector<double>(n_ptbinjet_truth, 0.0));
-    for (int iter = 1; iter <= max_iterations; ++iter) {
-      std::vector<double> sum(n_ptbinjet_truth, 0.0), sumsq(n_ptbinjet_truth, 0.0);
-      for (int itoy = 0; itoy < n_data_toys; ++itoy) {
-        TH1D* htoy = fluctuate_data_poisson(h_data_input, rng_data,
-                                            Form("h_data_toy_%s_%s_iter%d_toy%d", jer_tag, slabel.c_str(), iter, itoy));
-        UnfoldResult r = run_full_chain(response_nominal, htoy, h_purity, h_efficiency, iter,
-                                        Form("%s_%s_data_toy_iter%d_toy%d", jer_tag, slabel.c_str(), iter, itoy));
-        accumulate_rms_vectors(sum, sumsq, r.final);
-        delete r.final;
-        delete htoy;
+      for (int iter = 1; iter <= max_iterations; ++iter) {
+        std::vector<double> sum(n_ptbinjet_truth, 0.0), sumsq(n_ptbinjet_truth, 0.0);
+        for (int itoy = 0; itoy < n_mc_toys; ++itoy) {
+          TH2D* h_resp_toy  = fluctuate_hist2_gaussian(h_response2d, rng_mc,
+                                  Form("h_response_toy_%s_%s_%s_iter%d_toy%d", jer_tag, slabel.c_str(), rs, iter, itoy));
+          TH1D* h_pur_toy   = fluctuate_hist_gaussian(h_purity, rng_mc,
+                                  Form("h_purity_toy_%s_%s_%s_iter%d_toy%d",   jer_tag, slabel.c_str(), rs, iter, itoy), true);
+          TH1D* h_eff_toy   = fluctuate_hist_gaussian(h_efficiency, rng_mc,
+                                  Form("h_eff_toy_%s_%s_%s_iter%d_toy%d",      jer_tag, slabel.c_str(), rs, iter, itoy), true);
+          TH1D* h_reco_ref  = clone_hist(h_reco_total,
+                                  Form("h_reco_ref_%s_%s_%s_iter%d_toy%d",     jer_tag, slabel.c_str(), rs, iter, itoy));
+          TH1D* h_truth_ref = clone_hist(h_truth_total,
+                                  Form("h_truth_ref_%s_%s_%s_iter%d_toy%d",    jer_tag, slabel.c_str(), rs, iter, itoy));
+          RooUnfoldResponse* resp_toy = build_response_from_hists(h_reco_ref, h_truth_ref, h_resp_toy,
+                                  Form("response_toy_%s_%s_%s_iter%d_toy%d",   jer_tag, slabel.c_str(), rs, iter, itoy));
+          UnfoldResult r_res = run_full_chain(resp_toy, h_data_input, h_pur_toy, h_eff_toy, iter,
+                                          Form("%s_%s_%s_mc_toy_iter%d_toy%d", jer_tag, slabel.c_str(), rs, iter, itoy));
+          accumulate_rms_vectors(sum, sumsq, r_res.final);
+          delete r_res.final;
+          delete resp_toy;
+          delete h_reco_ref; delete h_truth_ref;
+          delete h_resp_toy; delete h_pur_toy; delete h_eff_toy;
+        }
+        mc_rms_abs[iter] = rms_from_sums(sum, sumsq, n_mc_toys);
       }
-      data_rms_abs[iter] = rms_from_sums(sum, sumsq, n_data_toys);
-    }
 
-    // MC-stat toys (fluctuate JER-varied response/purity/efficiency)
-    std::vector<std::vector<double>> mc_rms_abs(max_iterations + 1,
-                                                std::vector<double>(n_ptbinjet_truth, 0.0));
-    for (int iter = 1; iter <= max_iterations; ++iter) {
-      std::vector<double> sum(n_ptbinjet_truth, 0.0), sumsq(n_ptbinjet_truth, 0.0);
-      for (int itoy = 0; itoy < n_mc_toys; ++itoy) {
-        TH2D* h_resp_toy  = fluctuate_hist2_gaussian(h_response2d, rng_mc,
-                                Form("h_response_toy_%s_%s_iter%d_toy%d", jer_tag, slabel.c_str(), iter, itoy));
-        TH1D* h_pur_toy   = fluctuate_hist_gaussian(h_purity, rng_mc,
-                                Form("h_purity_toy_%s_%s_iter%d_toy%d",   jer_tag, slabel.c_str(), iter, itoy), true);
-        TH1D* h_eff_toy   = fluctuate_hist_gaussian(h_efficiency, rng_mc,
-                                Form("h_eff_toy_%s_%s_iter%d_toy%d",      jer_tag, slabel.c_str(), iter, itoy), true);
-        TH1D* h_reco_ref  = clone_hist(h_reco_total,
-                                Form("h_reco_ref_%s_%s_iter%d_toy%d",     jer_tag, slabel.c_str(), iter, itoy));
-        TH1D* h_truth_ref = clone_hist(h_truth_total,
-                                Form("h_truth_ref_%s_%s_iter%d_toy%d",    jer_tag, slabel.c_str(), iter, itoy));
-        RooUnfoldResponse* resp_toy = build_response_from_hists(h_reco_ref, h_truth_ref, h_resp_toy,
-                                Form("response_toy_%s_%s_iter%d_toy%d",   jer_tag, slabel.c_str(), iter, itoy));
-        UnfoldResult r = run_full_chain(resp_toy, h_data_input, h_pur_toy, h_eff_toy, iter,
-                                        Form("%s_%s_mc_toy_iter%d_toy%d", jer_tag, slabel.c_str(), iter, itoy));
-        accumulate_rms_vectors(sum, sumsq, r.final);
-        delete r.final;
-        delete resp_toy;
-        delete h_reco_ref; delete h_truth_ref;
-        delete h_resp_toy; delete h_pur_toy; delete h_eff_toy;
+      // Build scalar metric histograms
+      TH1D* h_iter_scalar  = new TH1D(Form("h_iter_variation_scalar_%s_%s", slabel.c_str(), rs),
+                                      ";Iteration N;Quadrature Sum Over Active Bins",
+                                      max_iterations - 1, 0.5, max_iterations - 0.5);
+      TH1D* h_data_scalar  = new TH1D(Form("h_data_stat_scalar_%s_%s", slabel.c_str(), rs),
+                                      ";Iteration N;Quadrature Sum Over Active Bins",
+                                      max_iterations - 1, 0.5, max_iterations - 0.5);
+      TH1D* h_mc_scalar    = new TH1D(Form("h_mc_stat_scalar_%s_%s", slabel.c_str(), rs),
+                                      ";Iteration N;Quadrature Sum Over Active Bins",
+                                      max_iterations - 1, 0.5, max_iterations - 0.5);
+      TH1D* h_total_scalar = new TH1D(Form("h_total_metric_scalar_%s_%s", slabel.c_str(), rs),
+                                      ";Iteration N;Quadrature Sum Over Active Bins",
+                                      max_iterations - 1, 0.5, max_iterations - 0.5);
+      h_iter_scalar->SetDirectory(nullptr);
+      h_data_scalar->SetDirectory(nullptr);
+      h_mc_scalar->SetDirectory(nullptr);
+      h_total_scalar->SetDirectory(nullptr);
+
+      for (int iter = 1; iter < max_iterations; ++iter) {
+        std::vector<double> iter_frac(n_ptbinjet_truth, -1.0);
+        std::vector<double> data_frac(n_ptbinjet_truth, -1.0);
+        std::vector<double> mc_frac(n_ptbinjet_truth,   -1.0);
+        std::vector<double> total_frac(n_ptbinjet_truth, -1.0);
+
+        for (int ib = 1; ib <= n_ptbinjet_truth; ++ib) {
+          const double nom  = h_nominal[iter]->GetBinContent(ib);
+          const double next = h_nominal[iter + 1]->GetBinContent(ib);
+          const double a = fractional_from_absolute(std::abs(next - nom), nom);
+          const double b = fractional_from_absolute(data_rms_abs[iter][ib - 1], nom);
+          const double c = fractional_from_absolute(mc_rms_abs[iter][ib - 1],   nom);
+          if (a >= 0.0) iter_frac[ib - 1]  = a;
+          if (b >= 0.0) data_frac[ib - 1]  = b;
+          if (c >= 0.0) mc_frac[ib - 1]    = c;
+          if (a >= 0.0 && b >= 0.0 && c >= 0.0)
+            total_frac[ib - 1] = std::sqrt(a * a + b * b + c * c);
+        }
+        h_iter_scalar->SetBinContent(iter,  quadrature_sum_over_bins(iter_frac,  first_active_bin, last_bin_use));
+        h_data_scalar->SetBinContent(iter,  quadrature_sum_over_bins(data_frac,  first_active_bin, last_bin_use));
+        h_mc_scalar->SetBinContent(iter,    quadrature_sum_over_bins(mc_frac,    first_active_bin, last_bin_use));
+        h_total_scalar->SetBinContent(iter, quadrature_sum_over_bins(total_frac, first_active_bin, last_bin_use));
       }
-      mc_rms_abs[iter] = rms_from_sums(sum, sumsq, n_mc_toys);
-    }
 
-    // Build scalar metric histograms
-    TH1D* h_iter_scalar  = new TH1D(Form("h_iter_variation_scalar_%s", slabel.c_str()),
-                                    ";Iteration N;Quadrature Sum Over Active Bins",
-                                    max_iterations - 1, 0.5, max_iterations - 0.5);
-    TH1D* h_data_scalar  = new TH1D(Form("h_data_stat_scalar_%s", slabel.c_str()),
-                                    ";Iteration N;Quadrature Sum Over Active Bins",
-                                    max_iterations - 1, 0.5, max_iterations - 0.5);
-    TH1D* h_mc_scalar    = new TH1D(Form("h_mc_stat_scalar_%s", slabel.c_str()),
-                                    ";Iteration N;Quadrature Sum Over Active Bins",
-                                    max_iterations - 1, 0.5, max_iterations - 0.5);
-    TH1D* h_total_scalar = new TH1D(Form("h_total_metric_scalar_%s", slabel.c_str()),
-                                    ";Iteration N;Quadrature Sum Over Active Bins",
-                                    max_iterations - 1, 0.5, max_iterations - 0.5);
-    h_iter_scalar->SetDirectory(nullptr);
-    h_data_scalar->SetDirectory(nullptr);
-    h_mc_scalar->SetDirectory(nullptr);
-    h_total_scalar->SetDirectory(nullptr);
-
-    for (int iter = 1; iter < max_iterations; ++iter) {
-      std::vector<double> iter_frac(n_ptbinjet_truth, -1.0);
-      std::vector<double> data_frac(n_ptbinjet_truth, -1.0);
-      std::vector<double> mc_frac(n_ptbinjet_truth,   -1.0);
-      std::vector<double> total_frac(n_ptbinjet_truth, -1.0);
-
-      for (int ib = 1; ib <= n_ptbinjet_truth; ++ib) {
-        const double nom  = h_nominal[iter]->GetBinContent(ib);
-        const double next = h_nominal[iter + 1]->GetBinContent(ib);
-        const double a = fractional_from_absolute(std::abs(next - nom), nom);
-        const double b = fractional_from_absolute(data_rms_abs[iter][ib - 1], nom);
-        const double c = fractional_from_absolute(mc_rms_abs[iter][ib - 1],   nom);
-        if (a >= 0.0) iter_frac[ib - 1]  = a;
-        if (b >= 0.0) data_frac[ib - 1]  = b;
-        if (c >= 0.0) mc_frac[ib - 1]    = c;
-        if (a >= 0.0 && b >= 0.0 && c >= 0.0)
-          total_frac[ib - 1] = std::sqrt(a * a + b * b + c * c);
+      const int min_iter = first_minimum_bin(h_total_scalar);
+      constexpr double kIterTieTolerance = 0.03;
+      int selected_iter = min_iter;
+      if (min_iter >= 3) {
+        const double t_min = h_total_scalar->GetBinContent(min_iter);
+        for (int n = 1; n <= std::min(3, min_iter - 1); ++n) {
+          const double t_n = h_total_scalar->GetBinContent(n);
+          if (!std::isfinite(t_n) || t_n < 0.0) continue;
+          const double dq = std::sqrt(std::abs(t_n * t_n - t_min * t_min));
+          if (dq <= kIterTieTolerance) { selected_iter = n; break; }
+        }
       }
-      h_iter_scalar->SetBinContent(iter,  quadrature_sum_over_bins(iter_frac,  first_active_bin, last_bin_use));
-      h_data_scalar->SetBinContent(iter,  quadrature_sum_over_bins(data_frac,  first_active_bin, last_bin_use));
-      h_mc_scalar->SetBinContent(iter,    quadrature_sum_over_bins(mc_frac,    first_active_bin, last_bin_use));
-      h_total_scalar->SetBinContent(iter, quadrature_sum_over_bins(total_frac, first_active_bin, last_bin_use));
+      std::cout << "Total-metric selection for " << slabel << " " << rs << " (" << jer_tag
+                << ", active bins " << first_active_bin << "-" << last_bin_use
+                << ") = " << selected_iter
+                << " | iter="  << h_iter_scalar->GetBinContent(selected_iter)
+                << " data="  << h_data_scalar->GetBinContent(selected_iter)
+                << " mc="    << h_mc_scalar->GetBinContent(selected_iter)
+                << " total=" << h_total_scalar->GetBinContent(selected_iter)
+                << std::endl;
+
+      fout->cd();
+      h_iter_scalar->Write();
+      h_data_scalar->Write();
+      h_mc_scalar->Write();
+      h_total_scalar->Write();
+      TParameter<int>(Form("selected_iter_total_metric_%s_%s", slabel.c_str(), rs), selected_iter).Write();
+      TParameter<int>(Form("active_first_bin_%s_%s", slabel.c_str(), rs), first_active_bin).Write();
+      TParameter<int>(Form("active_last_bin_%s_%s",  slabel.c_str(), rs), last_bin_use).Write();
+      TParameter<int>(Form("n_data_toys_%s_%s", slabel.c_str(), rs), n_data_toys).Write();
+      TParameter<int>(Form("n_mc_toys_%s_%s",   slabel.c_str(), rs), n_mc_toys).Write();
+
+      draw_scalar_metrics(h_iter_scalar, h_data_scalar, h_mc_scalar, h_total_scalar,
+                          cent_text[isel],
+                          Form("%s/c_total_metric_%s_%s.pdf", plot_dir.c_str(), slabel.c_str(), rs),
+                          first_active_bin, last_bin_use);
+
+      delete h_iter_scalar;
+      delete h_data_scalar;
+      delete h_mc_scalar;
+      delete h_total_scalar;
+      for (int iter = 1; iter <= max_iterations; ++iter) delete h_nominal[iter];
+      delete h_data_input;
     }
-
-    const int selected_iter = first_minimum_bin(h_total_scalar);
-    std::cout << "Total-metric selection for " << slabel << " (" << jer_tag
-              << ", active bins " << first_active_bin << "-" << last_bin_use
-              << ") = " << selected_iter
-              << " | iter="  << h_iter_scalar->GetBinContent(selected_iter)
-              << " data="  << h_data_scalar->GetBinContent(selected_iter)
-              << " mc="    << h_mc_scalar->GetBinContent(selected_iter)
-              << " total=" << h_total_scalar->GetBinContent(selected_iter)
-              << std::endl;
-
-    fout->cd();
-    h_iter_scalar->Write();
-    h_data_scalar->Write();
-    h_mc_scalar->Write();
-    h_total_scalar->Write();
-    TParameter<int>(Form("selected_iter_total_metric_%s", slabel.c_str()), selected_iter).Write();
-    TParameter<int>(Form("active_first_bin_%s", slabel.c_str()), first_active_bin).Write();
-    TParameter<int>(Form("active_last_bin_%s",  slabel.c_str()), last_bin_use).Write();
-    TParameter<int>(Form("n_data_toys_%s", slabel.c_str()), n_data_toys).Write();
-    TParameter<int>(Form("n_mc_toys_%s",   slabel.c_str()), n_mc_toys).Write();
-
-    draw_scalar_metrics(h_iter_scalar, h_data_scalar, h_mc_scalar, h_total_scalar,
-                        cent_text[isel],
-                        Form("%s/c_total_metric_%s.pdf", plot_dir.c_str(), slabel.c_str()),
-                        first_active_bin, last_bin_use);
-
-    delete h_iter_scalar;
-    delete h_data_scalar;
-    delete h_mc_scalar;
-    delete h_total_scalar;
-    for (int iter = 1; iter <= max_iterations; ++iter) delete h_nominal[iter];
-    delete h_data_input;
   }
 
   fout->Close();
   fdata->Close();
   fnom->Close();
 
-  std::cout << "Done → " << out_root << std::endl;
+  std::cout << "Done -> " << out_root << std::endl;
 }

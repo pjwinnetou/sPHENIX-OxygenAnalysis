@@ -19,14 +19,8 @@ namespace
    constexpr const char* kPpFile  = "../../ppAnalysis/HistMaker/inputdatarecohist_pp.root";
    constexpr const char* kPpHist  = "h_sub_jet_pt_calib";
 
-   // Mirrors ppAnalysis/Headers/basicplotutils.h (can't include alongside the OO
-   // header — overlapping symbols).
    constexpr double kPpTotalLumiPbInvLocal = 21.27728;
 
-   // Visible-MB cross sections used to convert luminosity -> # of events.
-   //   L_pp (pb^-1) * 42 mb = N_pp_MB_visible
-   //   L_OO (pb^-1) * 1.15 b = N_OO_MB_visible
-   // 1 mb = 1e9 pb, 1 b = 1e12 pb.
    constexpr double kSigmaPpMbVisible_pb = 42e9;   // 42 mb
    constexpr double kSigmaOOMbVisible_pb = 1.15e12; // 1.15 b
 
@@ -185,7 +179,6 @@ void compare_input_yield_per_lumi()
       return;
    }
 
-   // ---------- Plot 1: yield / L_int  [pb/GeV]
    {
       TH1D* hOO = static_cast<TH1D*>(hOO_in->Clone("h_yield_per_lumi_OO"));
       TH1D* hpp = static_cast<TH1D*>(hpp_in->Clone("h_yield_per_lumi_pp"));
@@ -208,9 +201,6 @@ void compare_input_yield_per_lumi()
           /*root_out=*/"input_yield_per_lumi_OO_vs_pp.root");
    }
 
-   // ---------- Plot 2: yield / N_events  [1/GeV]
-   //   N_pp_MB = L_pp [pb^-1] * sigma_pp_MB_visible [pb]   (= 42 mb in pb)
-   //   N_OO_MB = L_OO [pb^-1] * sigma_OO_MB_visible [pb]   (= 1.15 b in pb)
    {
       TH1D* hOO = static_cast<TH1D*>(hOO_in->Clone("h_yield_per_event_OO"));
       TH1D* hpp = static_cast<TH1D*>(hpp_in->Clone("h_yield_per_event_pp"));

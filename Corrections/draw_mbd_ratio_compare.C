@@ -1,11 +1,3 @@
-// A/B comparison of the MBD-weight ratio with vs without the calo-ET truth-smear
-// weight applied during derivation.
-//
-// Inputs:
-//   plots_jet_centrality/ratio_mbd_charge_sum_no_caloet.root   (vz weight only)
-//   plots_jet_centrality/ratio_mbd_charge_sum_with_caloet.root (calo-ET + vz)
-//
-// Output: plots_jet_centrality/c_mbd_ratio_compare_caloet_ab.pdf
 
 #include "TCanvas.h"
 #include "TFile.h"

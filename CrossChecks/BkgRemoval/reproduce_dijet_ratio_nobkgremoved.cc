@@ -14,12 +14,6 @@
 #include "../../Headers/basicplotutils.h"
 #include "../../Headers/analysiscuts.h"
 
-// Reproduces the pre-bkg-removal dijet0/dijet1 ratio plots from the snapshot
-// in snapshot_nobkgremoved/. Forks FinalSpectra/compare_final_spectra.cc
-// get_spectrum_ratio_dijet + get_spectrum_ratio_dijet_allcent for the
-// nominal (ptrecoweight0, no emfraccut) configuration only. dijet1 is read
-// live from ../../FinalSpectra since it is not affected by the bkg-removal flip.
-
 namespace
 {
   const char* kSnapshotDir = "snapshot_nobkgremoved";
@@ -139,7 +133,6 @@ void get_spectrum_ratio_dijet_nobkgremoved()
     drawText("O+O #kern[-0.34]{#sqrt{s_{NN}}} = 200 GeV", sphenixposx, sphenixposy - sphenix_ydiff, 1, 21);
     drawText(Form("%s", sel_labels[isel]), sphenixposx, sphenixposy - sphenix_ydiff*2, 1, 18);
     drawText("|#eta^{jet}| < 0.7, anti-k_{t} R=0.4", sphenixposx, sphenixposy - sphenix_ydiff*3, 1, 18);
-    //drawText("no bkg removal (snapshot)", sphenixposx, sphenixposy - sphenix_ydiff*4, 1, 18);
 
     c->cd();
     TPad* pad_bot = new TPad("pad_bot", "", 0.0, 0.0, 1.0, 0.30);
@@ -289,7 +282,6 @@ void get_spectrum_ratio_dijet_allcent_nobkgremoved()
   drawText("#bf{#it{sPHENIX}} Internal", sphenixposx, sphenixposy, 1, 21);
   drawText("O+O #kern[-0.34]{#sqrt{s_{NN}}} = 200 GeV", sphenixposx, sphenixposy - sphenix_ydiff, 1, 21);
   drawText("|#eta^{jet}| < 0.7, anti-k_{t} R=0.4", sphenixposx, sphenixposy - sphenix_ydiff*2, 1, 18);
-//  drawText("no bkg removal ", sphenixposx, sphenixposy - sphenix_ydiff*3, 1, 18);
 
   c->cd();
   TPad* pad_bot = new TPad("pad_bot_ac", "", 0.0, 0.0, 1.0, 0.30);

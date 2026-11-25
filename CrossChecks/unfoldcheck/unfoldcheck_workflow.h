@@ -1,11 +1,6 @@
 #ifndef UNFOLDCHECK_WORKFLOW_H
 #define UNFOLDCHECK_WORKFLOW_H
 
-// Drop-in replacement for namespace UnfoldingWorkflow used by the full-response
-// unfolding cross-check. Output filenames get an extra "_fullresp" suffix so
-// they live alongside (but never overwrite) the nominal Unfolding/FinalSpectra
-// outputs. Inputs are rebased for execution from CrossChecks/unfoldcheck/.
-
 #include <string>
 #include "TString.h"
 

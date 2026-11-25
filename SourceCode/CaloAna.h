@@ -121,8 +121,6 @@
 #include <HepMC/GenVertex.h>
 #pragma GCC diagnostic pop
 
-//#include <HepMC/GenVertex.h>             // for GenVertex, GenVertex::partic...
-//#include <HepMC/GenParticle.h>           // for GenParticle
 #include <phhepmc/PHHepMCGenEvent.h>
 #include <phhepmc/PHHepMCGenEventMap.h>
 

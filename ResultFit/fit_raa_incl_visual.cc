@@ -1,18 +1,3 @@
-// fit_raa_incl_visual.cc
-//
-// "Original-intention" view of the pol0 / pol1 comparison:
-//
-//   * Data drawn with stat error bars only, plus a gray total-systematics
-//     band (h_sys_total_{up,down}_raa_incl from the combined sys file).
-//   * pol0 and pol1 fits use the BIN-DIAGONAL error sqrt(stat^2 + sys^2),
-//     so the fitted lines pass through the data points (no Peelle-puzzle
-//     bias, no nuisance pulls displacing the bare model from the picture).
-//   * The Delta chi^2 quoted in the legend is the diagonal one -- it is
-//     NOT the correct hypothesis test when sys are correlated; the formal
-//     "is the slope significant?" number must come from the covariance /
-//     nuisance fit (see fit_raa_incl_covmat.cc / fit_raa_incl.cc).
-//
-// This file is the picture; the covmat / NP file is the statistic.
 
 #include <iostream>
 #include <string>
@@ -65,9 +50,6 @@ void fit_raa_incl_visual()
   h_sys_up->SetDirectory(nullptr);
   h_sys_dn->SetDirectory(nullptr);
 
-  // Build data clone with bin errors = sqrt(stat^2 + sys^2_sym) so that
-  // a standard TH1::Fit reproduces the bin-diagonal LSQ that draws a line
-  // through the points.
   TH1D* h_fit = static_cast<TH1D*>(h_data->Clone("h_fit_diag"));
   h_fit->SetDirectory(nullptr);
 
@@ -127,7 +109,6 @@ void fit_raa_incl_visual()
   std::cout << "  Delta chi^2 = " << dchi2
             << "   (sqrt = " << sigma << " sigma, diagonal only)" << std::endl;
 
-  // ---- drawing
   TCanvas* c = new TCanvas("c_fit_raa_incl_visual",
                           "c_fit_raa_incl_visual", 750, 650);
   c->SetTicks(1, 1);

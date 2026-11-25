@@ -14,12 +14,6 @@
 #include "../Headers/basicplotutils.h"
 #include "../Headers/analysiscuts.h"
 
-// Companion to investigate_dip.C — reads the diagnostic ROOT and produces
-// per-pT-slice eta-phi ratio maps, 1D ratio overlays vs eta/phi, and p_{T}
-// shape diagnostics (raw, calibrated). Plus a Jet-energy 16-19 GeV focal
-// window family (miss/ratio/MB&Live vs run, vs eta, vs phi).
-// Saves into plotdir/.
-
 namespace {
 
 constexpr int kNSlice = 5;
@@ -38,8 +32,6 @@ void style_hist(TH1* h, int col, int marker, float msize = 1.0)
     h->SetLineWidth(2);
 }
 
-// Manual binomial ratio: r = num/den with sigma_r = sqrt(p(1-p)/N_den).
-// Avoids TH1::Divide("B") edge cases when Sumw2 is set on the inputs.
 void binomial_ratio_1d(const TH1D* num, const TH1D* den, TH1D* out)
 {
     for (int i = 1; i <= out->GetNbinsX(); ++i) {
@@ -75,7 +67,6 @@ void draw_etaphi_ratio(TFile* f, const char* plotdir)
         TH2D* den = (TH2D*)f->Get(Form("h2_etaphi_mb_%s",   kSliceTag[s]));
         if (!num || !den) continue;
 
-        // --- (a) ratio = Live/MB ----------------------------------------
         TH2D* ratio = (TH2D*)num->Clone(Form("h2_etaphi_ratio_%s", kSliceTag[s]));
         ratio->SetDirectory(nullptr);
         binomial_ratio_2d(num, den, ratio);
@@ -100,7 +91,6 @@ void draw_etaphi_ratio(TFile* f, const char* plotdir)
             delete c;
         }
 
-        // --- (b) missing = MB - Live (absolute count of jets *not* firing) -
         TH2D* missing = (TH2D*)den->Clone(Form("h2_etaphi_missing_%s", kSliceTag[s]));
         missing->SetDirectory(nullptr);
         missing->Add(num, -1.0);
@@ -125,7 +115,6 @@ void draw_etaphi_ratio(TFile* f, const char* plotdir)
             delete c;
         }
 
-        // --- (c) inefficiency = 1 - ratio (eta-phi map of dropout fraction) ---
         TH2D* ineff = (TH2D*)ratio->Clone(Form("h2_etaphi_inefficiency_%s", kSliceTag[s]));
         ineff->SetDirectory(nullptr);
         for (int ix = 1; ix <= ineff->GetNbinsX(); ++ix) {
@@ -159,8 +148,6 @@ void draw_etaphi_ratio(TFile* f, const char* plotdir)
     }
 }
 
-// Per-slice 1D projections of the *missing* jets (MB - Live) vs eta and vs phi,
-// overlaid across slices so any localized eta/phi dropout is visible.
 void draw_missing_1d_overlay(TFile* f, const char* plotdir, const char* var, const char* xtitle,
                              const char* outname)
 {
@@ -310,10 +297,6 @@ void draw_pt_diagnostics(TFile* f, const char* plotdir)
               "p_{T}^{calib.} (no in-situ) [GeV]",          "ratio_vs_pt_calib_noinsitu");
 }
 
-// Miss counts vs RunNumber in a fixed pT window (default 15-20 GeV).
-// Every bin in the source 2D histo = exactly one run number, so this plot
-// has one point per run, no rebinning. Also prints the top runs by MB count
-// in the window so we can see which runs carry the bulk of the statistics.
 void draw_miss_vs_run_window(TFile* f, const char* plotdir,
                              double pt_lo = 15.0, double pt_hi = 20.0,
                              int top_n = 15)
@@ -322,9 +305,6 @@ void draw_miss_vs_run_window(TFile* f, const char* plotdir,
     TH2D* den2 = (TH2D*)f->Get("h2_run_vs_ptjes_mb");
     if (!num2 || !den2) return;
 
-    // Project Y range [pt_lo, pt_hi) onto run axis. FindBin returns the
-    // bin containing the coordinate; for the upper edge we go FindBin(x)-1
-    // so the upper bin is exclusive.
     const int yb_lo = den2->GetYaxis()->FindBin(pt_lo);
     const int yb_hi = den2->GetYaxis()->FindBin(pt_hi) - 1;
 
@@ -379,7 +359,6 @@ void draw_miss_vs_run_window(TFile* f, const char* plotdir,
         delete c;
     }
 
-    // (1b) Live/MB ratio (pass-fraction) vs RunNumber, one point per run.
     {
         TH1D* h_ratio = (TH1D*)h_mb->Clone(Form("h_ratio_window_pt%.0f_%.0f", pt_lo, pt_hi));
         h_ratio->SetDirectory(nullptr);
@@ -408,8 +387,6 @@ void draw_miss_vs_run_window(TFile* f, const char* plotdir,
         delete c;
     }
 
-    // (2) Companion: MB and Live overlaid vs run (so the user sees the
-    // absolute statistics per run too).
     {
         TCanvas* c = new TCanvas(Form("c_mb_live_vs_run_pt%.0f_%.0f", pt_lo, pt_hi), "", 1200, 600);
         c->SetTicks(1, 1);
@@ -443,11 +420,6 @@ void draw_miss_vs_run_window(TFile* f, const char* plotdir,
 
 void draw_run_dependence(TFile* f, const char* plotdir)
 {
-    // Cut runs into N_PERIOD equal-statistics chunks (by MB integral over all
-    // selected jets) and overlay the full ratio-vs-pT curve for each period.
-    // Splits are guaranteed clean: histogram bins are 1 run wide and centered
-    // on integer run numbers, so a period boundary always falls between two
-    // runs, never inside a run.
     TH2D* num2 = (TH2D*)f->Get("h2_run_vs_ptjes_live");
     TH2D* den2 = (TH2D*)f->Get("h2_run_vs_ptjes_mb");
     if (!num2 || !den2) return;
@@ -459,7 +431,6 @@ void draw_run_dependence(TFile* f, const char* plotdir)
     const double total = mb_runproj->Integral();
     if (total <= 0) { delete mb_runproj; return; }
 
-    // Find run-bin edges so each period has ~total/kNRunPeriod jets.
     std::vector<int> period_bin_lo(kNRunPeriod + 1, 1);
     {
         double running = 0.0;
@@ -476,8 +447,6 @@ void draw_run_dependence(TFile* f, const char* plotdir)
     }
     delete mb_runproj;
 
-    // Run-range string per period using integer bin centers (bin low-edge
-    // is x.5, the run is x+0.5 i.e. (int)GetBinCenter).
     std::vector<int>         run_lo_p(kNRunPeriod, 0), run_hi_p(kNRunPeriod, 0);
     std::vector<std::string> run_label(kNRunPeriod);
     for (int p = 0; p < kNRunPeriod; ++p) {
@@ -542,8 +511,6 @@ void draw_run_dependence(TFile* f, const char* plotdir)
     }
     delete c;
 
-    // Companion: integrated ratio per period in each pT slice (scalar per
-    // period × slice). One canvas, x-axis = period index, lines = slices.
     TCanvas* c2 = new TCanvas("c_run_period_ratio_per_slice", "", 900, 600);
     c2->SetTicks(1, 1);
     c2->SetLeftMargin(0.12); c2->SetRightMargin(0.05);
@@ -600,11 +567,6 @@ void draw_run_dependence(TFile* f, const char* plotdir)
     delete c2;
 }
 
-// (MB, Live) trio for the focal Jet-energy 16-19 GeV window vs an arbitrary
-// axis (run / eta / phi). Produces three canvases:
-//   c_miss_vs_<var>_e16_19    : MB - Live counts
-//   c_ratio_vs_<var>_e16_19   : Live/MB pass fraction with binomial errors
-//   c_mb_live_vs_<var>_e16_19 : MB and Live overlaid (log y)
 void draw_e16_19_axis(TFile* f, const char* plotdir,
                       const char* var_tag, const char* xtitle,
                       double xrange_lo, double xrange_hi,
@@ -747,13 +709,10 @@ void draw_investigate_dip(const char* infile = "investigate_dip_part1.root",
     draw_ptraw_vs_ptjes(f, plotdir);
     draw_run_dependence(f, plotdir);
 
-    // Focal Jet-energy 16-19 GeV window: miss / ratio / MB&Live vs run, eta, phi.
     draw_e16_19_axis(f, plotdir, "run", "RunNumber",     82349.5,         82750.5,        true);
     draw_e16_19_axis(f, plotdir, "eta", "#eta^{jet}",    -0.7,            0.7,            false);
     draw_e16_19_axis(f, plotdir, "phi", "#phi^{jet}",    -TMath::Pi(),    TMath::Pi(),    false);
 
-    // 2D eta-phi maps in the 16-19 GeV window: missing (MB-Live), ratio,
-    // inefficiency.
     {
         TH2D* num = (TH2D*)f->Get("h2_etaphi_live_e16_19");
         TH2D* den = (TH2D*)f->Get("h2_etaphi_mb_e16_19");

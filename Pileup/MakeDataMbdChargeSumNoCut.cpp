@@ -29,7 +29,7 @@ bool CountRange(const std::vector<std::string>& inputs, Long64_t start, Long64_t
     TChain* t = new TChain("towerntup");
     for (const auto& s : inputs) t->Add(s.c_str());
 
-    Float_t vz=0.f, qS=0.f, qN=0.f;
+    Float_t vz=0., qS=0., qN=0.;
     Short_t nS=0, nN=0;
     Bool_t  trig[64];
     t->SetBranchStatus("*", 0);
@@ -52,8 +52,7 @@ bool CountRange(const std::vector<std::string>& inputs, Long64_t start, Long64_t
         }
         t->GetEntry(i);
         if (trig[14] != 1)  continue;
-        if (std::abs(vz) > 60.f) continue;
-        if (nS < 1 || nN < 1)    continue;
+        if (std::abs(vz) > 60.) continue;
         const double q = qS + qN;
         if (q < kXmin || q >= kXmax) continue;
         int ib = (int) ((q - kXmin) / dx);
@@ -94,9 +93,18 @@ void MakeDataMbdChargeSumNoCut(int nproc = 32)
     if (nproc < 1) nproc = 1;
 
     std::vector<std::string> inputs = {
-        "../TTrees/Out_Pro001_pcdb001_MBonly_VtxCut150_merged_part1.root",
-        "../TTrees/Out_Pro001_pcdb001_MBonly_VtxCut150_merged_part2.root",
-        "../TTrees/Out_Pro001_pcdb001_MBonly_VtxCut150_merged_part3.root",
+        "/sphenix/tg/tg01/jets/jpark4/Run25OO/TTrees/DATA/merged/outtree_MBOnly_merged_part01.root",
+        "/sphenix/tg/tg01/jets/jpark4/Run25OO/TTrees/DATA/merged/outtree_MBOnly_merged_part02.root",
+        "/sphenix/tg/tg01/jets/jpark4/Run25OO/TTrees/DATA/merged/outtree_MBOnly_merged_part03.root",
+        "/sphenix/tg/tg01/jets/jpark4/Run25OO/TTrees/DATA/merged/outtree_MBOnly_merged_part04.root",
+        "/sphenix/tg/tg01/jets/jpark4/Run25OO/TTrees/DATA/merged/outtree_MBOnly_merged_part05.root",
+        "/sphenix/tg/tg01/jets/jpark4/Run25OO/TTrees/DATA/merged/outtree_MBOnly_merged_part06.root",
+        "/sphenix/tg/tg01/jets/jpark4/Run25OO/TTrees/DATA/merged/outtree_MBOnly_merged_part07.root",
+        "/sphenix/tg/tg01/jets/jpark4/Run25OO/TTrees/DATA/merged/outtree_MBOnly_merged_part08.root",
+        "/sphenix/tg/tg01/jets/jpark4/Run25OO/TTrees/DATA/merged/outtree_MBOnly_merged_part09.root",
+        "/sphenix/tg/tg01/jets/jpark4/Run25OO/TTrees/DATA/merged/outtree_MBOnly_merged_part10.root",
+        "/sphenix/tg/tg01/jets/jpark4/Run25OO/TTrees/DATA/merged/outtree_MBOnly_merged_part11.root",
+        "/sphenix/tg/tg01/jets/jpark4/Run25OO/TTrees/DATA/merged/outtree_MBOnly_merged_part12.root",
     };
 
     TChain* tprobe = new TChain("towerntup");

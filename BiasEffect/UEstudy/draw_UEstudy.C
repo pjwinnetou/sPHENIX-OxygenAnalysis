@@ -1,6 +1,3 @@
-// Control plots for run_macro_UEstudy outputs.
-// Input  : ../hadded/output_jet_UE_merged.root
-// Output : a set of PDFs in UEstudy/.
 
 #include <TFile.h>
 #include <TH1D.h>
@@ -26,9 +23,6 @@ static const int         marker5  [nCent5] = {kFullCircle, kFullSquare, kFullCir
 
 static const double labelX = 0.18, labelY = 0.88, labelDY = 0.055;
 
-// ============================================================
-// Helper: make a profile from a 2D using mean(Y) per X-bin
-// ============================================================
 static TGraphErrors* ProfileMean(TH2D* h2, const std::string& gname)
 {
     const int nx = h2->GetNbinsX();
@@ -47,9 +41,6 @@ static TGraphErrors* ProfileMean(TH2D* h2, const std::string& gname)
     return g;
 }
 
-// ============================================================
-// 1) rho distribution per centrality (overlaid)
-// ============================================================
 static void draw_rho_dist(TFile* f)
 {
     TCanvas* c = new TCanvas("c_rho", "rho distribution", 700, 600);
@@ -89,9 +80,6 @@ static void draw_rho_dist(TFile* f)
     std::cout << "Saved rho_dist.pdf\n";
 }
 
-// ============================================================
-// 2) Mean rho vs centrality (summary)
-// ============================================================
 static void draw_rho_vs_cent(TFile* f)
 {
     TCanvas* c = new TCanvas("c_rhomean", "mean rho vs cent", 700, 600);
@@ -141,9 +129,6 @@ static void draw_rho_vs_cent(TFile* f)
     std::cout << "Saved rho_vs_cent.pdf\n";
 }
 
-// ============================================================
-// 3) Random cone <pT> per centrality + distribution
-// ============================================================
 static void draw_randCone(TFile* f)
 {
     // (a) overlaid distributions
@@ -184,9 +169,6 @@ static void draw_randCone(TFile* f)
     std::cout << "Saved randCone_dist.pdf\n";
 }
 
-// ============================================================
-// 4) UE estimate vs raw jet pT — compare three methods, per centrality
-// ============================================================
 static void draw_ue_vs_jetpt_method_compare(TFile* f)
 {
     for (int ic = 0; ic < nCent5; ++ic) {
@@ -240,9 +222,6 @@ static void draw_ue_vs_jetpt_method_compare(TFile* f)
     }
 }
 
-// ============================================================
-// 5) Per-method UE summary: <UE> vs centrality, integrated over jet pT > 10 GeV
-// ============================================================
 static void draw_meanUE_vs_cent(TFile* f)
 {
     double x[nCent5] = {10, 30, 50, 70, 90};
@@ -310,9 +289,6 @@ static void draw_meanUE_vs_cent(TFile* f)
     std::cout << "Saved meanUE_vs_cent.pdf\n";
 }
 
-// ============================================================
-// 6) Jet area distribution per centrality (QA)
-// ============================================================
 static void draw_jetArea_QA(TFile* f)
 {
     TCanvas* c = new TCanvas("c_area", "jet area QA", 700, 600);
@@ -357,9 +333,6 @@ static void draw_jetArea_QA(TFile* f)
     std::cout << "Saved jetArea_QA.pdf\n";
 }
 
-// ============================================================
-// driver
-// ============================================================
 void draw_UEstudy()
 {
     gStyle->SetOptStat(0);

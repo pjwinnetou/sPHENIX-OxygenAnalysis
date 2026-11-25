@@ -17,6 +17,7 @@
 #include "/sphenix/user/jpark4/Utility/commonUtility.h"
 
 #include "../Headers/basicplotutils.h"
+#include "../Headers/jettreesetup.h"
 #include "unfold_iter_metric_utils.h"
 #include "unfolding_workflow.h"
 
@@ -95,13 +96,13 @@ namespace
     return out;
   }
 
-  void draw_label_block(const char* cent_text)
+  void draw_label_block(const char* cent_text, int r)
   {
     drawText("#bf{#it{sPHENIX}} Internal", 0.60, 0.86, 1, 24);
     drawText("O+O #sqrt{#it{s}_{NN}} = 200 GeV", 0.60, 0.80, 1, 22);
     drawText("Nominal prior-weighted response", 0.60, 0.74, 1, 17);
     drawText(cent_text, 0.60, 0.68, 1, 17);
-    drawText("|#eta| < 0.7", 0.60, 0.61, 1, 17);
+    drawText(Form("|#eta| < %.1f", jet_eta_cut_r[r]), 0.60, 0.61, 1, 17);
     drawText("|v_{z}| < 60 cm", 0.60, 0.54, 1, 17);
   }
 
@@ -140,7 +141,7 @@ namespace
   void draw_mc_ratio_panel(TH1D* h_total, TH1D* h_matched, TH1D* h_ratio, const char* xtitle,
                            const char* ytitle_top, const char* ytitle_ratio, const char* outname,
                            const char* total_label, const char* matched_label,
-                           const char* cent_text)
+                           const char* cent_text, int r)
   {
     if (!h_total || !h_matched || !h_ratio) return;
 
@@ -178,7 +179,7 @@ namespace
     leg->AddEntry(h_total_draw, total_label, "lep");
     leg->AddEntry(h_matched_draw, matched_label, "lep");
     leg->Draw();
-    draw_label_block(cent_text);
+    draw_label_block(cent_text, r);
 
     pad2->cd();
     TH1D* h_frame = make_ratio_frame(h_ratio, Form("%s_ratio_frame", safe_name.c_str()), xtitle, ytitle_ratio, 0.0, 1.2);
@@ -194,7 +195,7 @@ namespace
     delete c;
   }
 
-  void draw_response(TH2D* h, const char* outname, const char* cent_text)
+  void draw_response(TH2D* h, const char* outname, const char* cent_text, int r)
   {
     if (!h) return;
     const std::string out_path(outname);
@@ -207,8 +208,6 @@ namespace
     c->SetTicks(1, 1);
     c->SetLogz();
 
-    // Drawing-only normalization: clone so the source histogram (and any
-    // downstream consumer of fnom) is untouched.
     TH2D* h_draw = static_cast<TH2D*>(h->Clone(Form("%s_normdraw", safe_name.c_str())));
     h_draw->SetDirectory(nullptr);
     const double total = h_draw->Integral();
@@ -230,18 +229,16 @@ namespace
     drawText("#bf{#it{sPHENIX}} Simulation", 0.12, 0.935, 1, 28);
     drawText("O+O #kern[-0.25]{#sqrt{#it{s}_{NN}}} = 200 GeV  Pythia-8 + Hijing", 0.42, 0.935, 1, 26);
     drawText(cent_text, 0.62, 0.85, 1, 26);
-    drawText("|#eta| < 0.7", 0.62, 0.79, 1, 26);
+    drawText(Form("|#eta| < %.1f", jet_eta_cut_r[r]), 0.62, 0.79, 1, 26);
     c->SaveAs(out_path.c_str());
     delete c;
     delete h_draw;
   }
 
-  // Overlay of unfolded results at iterations 1..kNominalDrawIter against truth.
-  // Used for the full closure, half closure and data-iteration panels.
   void draw_iteration_overlay(TH1D* h_truth, const std::vector<TH1D*>& h_iters,
                               const char* ytitle_top, const bool normalize,
                               const char* iter_label_prefix, const char* outname,
-                              const char* cent_text,
+                              const char* cent_text, int r,
                               const double ratio_ymin = 0.5, const double ratio_ymax = 1.5,
                               const double xmin = -1.0, const double xmax = -1.0)
   {
@@ -314,7 +311,7 @@ namespace
       leg->AddEntry(iters_draw[i], label.c_str(), "lep");
     }
     leg->Draw();
-    draw_label_block(cent_text);
+    draw_label_block(cent_text, r);
 
     pad2->cd();
     TH1D* h_frame = make_ratio_frame(h_truth_draw, Form("%s_ratio_frame", safe_name.c_str()),
@@ -354,94 +351,93 @@ void draw_unfold(const bool apply_reco_pt_reweight = false, const bool applyDije
     return;
   }
 
-  for (int isel = 0; isel < kNominalDrawSelections; ++isel) {
-    const std::string suffix = IterMetricUtils::selection_suffix(isel);
-    // selection_label() returns a transient Form() buffer for cent bins; copy it.
-    const std::string slabel_s = IterMetricUtils::selection_label(isel);
-    const char* slabel = slabel_s.c_str();
-    const char* cent_text = centrality_text(isel);
+  for (int r = 0; r < kNR; ++r) {
+    const char* rs = kJetRSuffix[r];
+    for (int isel = 0; isel < kNominalDrawSelections; ++isel) {
+      const std::string suffix = IterMetricUtils::selection_suffix(isel);
+      const std::string slabel_s = IterMetricUtils::selection_label(isel);
+      const char* slabel = slabel_s.c_str();
+      const char* cent_text = centrality_text(isel);
 
-    TH1D* h_purity = static_cast<TH1D*>(fnom->Get(Form("h_purity%s_nominal", suffix.c_str())));
-    TH1D* h_efficiency = static_cast<TH1D*>(fnom->Get(Form("h_efficiency%s_nominal", suffix.c_str())));
-    TH2D* h_response = static_cast<TH2D*>(fnom->Get(Form("h_response%s_nominal", suffix.c_str())));
-    TH1D* h_reco_total = static_cast<TH1D*>(fnom->Get(Form("h_reco_total%s_nominal", suffix.c_str())));
-    TH1D* h_truth_total = static_cast<TH1D*>(fnom->Get(Form("h_truth_total%s_nominal", suffix.c_str())));
-    TH1D* h_reco_matched = static_cast<TH1D*>(fnom->Get(Form("h_reco_matched%s_nominal", suffix.c_str())));
-    TH1D* h_truth_matched = static_cast<TH1D*>(fnom->Get(Form("h_truth_matched%s_nominal", suffix.c_str())));
-    RooUnfoldResponse* response_nominal = static_cast<RooUnfoldResponse*>(fnom->Get(Form("response%s_nominal", suffix.c_str())));
+      TH1D* h_purity = static_cast<TH1D*>(fnom->Get(Form("h_purity%s_nominal_%s", suffix.c_str(), rs)));
+      TH1D* h_efficiency = static_cast<TH1D*>(fnom->Get(Form("h_efficiency%s_nominal_%s", suffix.c_str(), rs)));
+      TH2D* h_response = static_cast<TH2D*>(fnom->Get(Form("h_response%s_nominal_%s", suffix.c_str(), rs)));
+      TH1D* h_reco_total = static_cast<TH1D*>(fnom->Get(Form("h_reco_total%s_nominal_%s", suffix.c_str(), rs)));
+      TH1D* h_truth_total = static_cast<TH1D*>(fnom->Get(Form("h_truth_total%s_nominal_%s", suffix.c_str(), rs)));
+      TH1D* h_reco_matched = static_cast<TH1D*>(fnom->Get(Form("h_reco_matched%s_nominal_%s", suffix.c_str(), rs)));
+      TH1D* h_truth_matched = static_cast<TH1D*>(fnom->Get(Form("h_truth_matched%s_nominal_%s", suffix.c_str(), rs)));
+      RooUnfoldResponse* response_nominal = static_cast<RooUnfoldResponse*>(fnom->Get(Form("response%s_nominal_%s", suffix.c_str(), rs)));
 
-    TH1D* h_purity_half = static_cast<TH1D*>(fnom->Get(Form("h_purity_half_response%s_nominal", suffix.c_str())));
-    TH1D* h_efficiency_half = static_cast<TH1D*>(fnom->Get(Form("h_efficiency_half_response%s_nominal", suffix.c_str())));
-    TH1D* h_reco_total_half = static_cast<TH1D*>(fnom->Get(Form("h_reco_total_half_test%s_nominal", suffix.c_str())));
-    TH1D* h_truth_total_half = static_cast<TH1D*>(fnom->Get(Form("h_truth_total_half_test%s_nominal", suffix.c_str())));
-    RooUnfoldResponse* response_half = static_cast<RooUnfoldResponse*>(fnom->Get(Form("response_half_response%s_nominal", suffix.c_str())));
+      TH1D* h_purity_half = static_cast<TH1D*>(fnom->Get(Form("h_purity_half_response%s_nominal_%s", suffix.c_str(), rs)));
+      TH1D* h_efficiency_half = static_cast<TH1D*>(fnom->Get(Form("h_efficiency_half_response%s_nominal_%s", suffix.c_str(), rs)));
+      TH1D* h_reco_total_half = static_cast<TH1D*>(fnom->Get(Form("h_reco_total_half_test%s_nominal_%s", suffix.c_str(), rs)));
+      TH1D* h_truth_total_half = static_cast<TH1D*>(fnom->Get(Form("h_truth_total_half_test%s_nominal_%s", suffix.c_str(), rs)));
+      RooUnfoldResponse* response_half = static_cast<RooUnfoldResponse*>(fnom->Get(Form("response_half_response%s_nominal_%s", suffix.c_str(), rs)));
 
-    if (!h_purity || !h_efficiency || !h_response || !h_reco_total || !h_truth_total ||
-        !h_reco_matched || !h_truth_matched || !response_nominal) {
-      std::cerr << "Missing nominal inputs for selection " << slabel << std::endl;
-      continue;
-    }
-
-    draw_mc_ratio_panel(h_reco_total, h_reco_matched, h_purity,
-                        "p_{T}^{reco, calib} [GeV]", "Counts", "Matched / All",
-                        Form("%s/c_purity_%s_nominal.pdf", output_dir.c_str(), slabel),
-                        "MC reco all", "MC reco matched", cent_text);
-    draw_mc_ratio_panel(h_truth_total, h_truth_matched, h_efficiency,
-                        "p_{T}^{truth} [GeV]", "Counts", "Matched / All",
-                        Form("%s/c_efficiency_%s_nominal.pdf", output_dir.c_str(), slabel),
-                        "MC truth all", "MC truth matched", cent_text);
-    draw_response(h_response, Form("%s/c_response_%s_nominal.pdf", output_dir.c_str(), slabel), cent_text);
-
-    // Full closure: unfold the MC reco with the nominal response, iter 1..N.
-    std::vector<TH1D*> full_iters;
-    for (int iter = 1; iter <= kNominalDrawIter; ++iter) {
-      IterMetricUtils::UnfoldResult r =
-        IterMetricUtils::run_full_chain(response_nominal, h_reco_total, h_purity, h_efficiency, iter,
-                                        Form("full_%s_iter%d", slabel, iter));
-      full_iters.push_back(r.final);
-    }
-    draw_iteration_overlay(h_truth_total, full_iters, "Counts", false, "Full",
-                           Form("%s/c_closure_full_%s_nominal.pdf", output_dir.c_str(), slabel),
-                           cent_text,
-                           0.8, 1.2, 19.0, 60.0);
-    for (TH1D* h : full_iters) delete h;
-
-    // Half closure: unfold the half-test MC reco with the half-response, iter 1..N.
-    if (h_purity_half && h_efficiency_half && h_reco_total_half && h_truth_total_half && response_half) {
-      std::vector<TH1D*> half_iters;
-      for (int iter = 1; iter <= kNominalDrawIter; ++iter) {
-        IterMetricUtils::UnfoldResult r =
-          IterMetricUtils::run_full_chain(response_half, h_reco_total_half, h_purity_half, h_efficiency_half, iter,
-                                          Form("half_%s_iter%d", slabel, iter));
-        half_iters.push_back(r.final);
+      if (!h_purity || !h_efficiency || !h_response || !h_reco_total || !h_truth_total ||
+          !h_reco_matched || !h_truth_matched || !response_nominal) {
+        std::cerr << "Missing nominal inputs for selection " << slabel << " " << rs << std::endl;
+        continue;
       }
-      draw_iteration_overlay(h_truth_total_half, half_iters, "Counts", false, "Half",
-                             Form("%s/c_closure_half_%s_nominal.pdf", output_dir.c_str(), slabel),
-                             cent_text,
+
+      draw_mc_ratio_panel(h_reco_total, h_reco_matched, h_purity,
+                          "p_{T}^{reco, calib} [GeV]", "Counts", "Matched / All",
+                          Form("%s/c_purity_%s_nominal_%s.pdf", output_dir.c_str(), slabel, rs),
+                          "MC reco all", "MC reco matched", cent_text, r);
+      draw_mc_ratio_panel(h_truth_total, h_truth_matched, h_efficiency,
+                          "p_{T}^{truth} [GeV]", "Counts", "Matched / All",
+                          Form("%s/c_efficiency_%s_nominal_%s.pdf", output_dir.c_str(), slabel, rs),
+                          "MC truth all", "MC truth matched", cent_text, r);
+      draw_response(h_response, Form("%s/c_response_%s_nominal_%s.pdf", output_dir.c_str(), slabel, rs), cent_text, r);
+
+      std::vector<TH1D*> full_iters;
+      for (int iter = 1; iter <= kNominalDrawIter; ++iter) {
+        IterMetricUtils::UnfoldResult res =
+          IterMetricUtils::run_full_chain(response_nominal, h_reco_total, h_purity, h_efficiency, iter,
+                                          Form("full_%s_%s_iter%d", slabel, rs, iter));
+        full_iters.push_back(res.final);
+      }
+      draw_iteration_overlay(h_truth_total, full_iters, "Counts", false, "Full",
+                             Form("%s/c_closure_full_%s_nominal_%s.pdf", output_dir.c_str(), slabel, rs),
+                             cent_text, r,
                              0.8, 1.2, 19.0, 60.0);
-      for (TH1D* h : half_iters) delete h;
-    } else {
-      std::cerr << "Missing half-closure inputs for selection " << slabel << std::endl;
-    }
+      for (TH1D* h : full_iters) delete h;
 
-    // Data iterations: unfold the real data with the nominal response, iter 1..N.
-    TH1D* h_data_input = IterMetricUtils::load_histmaker_data(fdata, isel, Form("h_data_reco_%s_draw", slabel));
-    if (h_data_input) {
-      std::vector<TH1D*> data_iters;
-      for (int iter = 1; iter <= kNominalDrawIter; ++iter) {
-        IterMetricUtils::UnfoldResult r =
-          IterMetricUtils::run_full_chain(response_nominal, h_data_input, h_purity, h_efficiency, iter,
-                                          Form("data_%s_iter%d", slabel, iter));
-        data_iters.push_back(r.final);
+      if (h_purity_half && h_efficiency_half && h_reco_total_half && h_truth_total_half && response_half) {
+        std::vector<TH1D*> half_iters;
+        for (int iter = 1; iter <= kNominalDrawIter; ++iter) {
+          IterMetricUtils::UnfoldResult res =
+            IterMetricUtils::run_full_chain(response_half, h_reco_total_half, h_purity_half, h_efficiency_half, iter,
+                                            Form("half_%s_%s_iter%d", slabel, rs, iter));
+          half_iters.push_back(res.final);
+        }
+        draw_iteration_overlay(h_truth_total_half, half_iters, "Counts", false, "Half",
+                               Form("%s/c_closure_half_%s_nominal_%s.pdf", output_dir.c_str(), slabel, rs),
+                               cent_text, r,
+                               0.8, 1.2, 19.0, 60.0);
+        for (TH1D* h : half_iters) delete h;
+      } else {
+        std::cerr << "Missing half-closure inputs for selection " << slabel << " " << rs << std::endl;
       }
-      draw_iteration_overlay(h_truth_total, data_iters, "Arb. Units", true, "",
-                             Form("%s/c_data_iterations_%s_nominal.pdf", output_dir.c_str(), slabel),
-                             cent_text,
-                             0.5, 1.5, 19.0, 60.0);
-      for (TH1D* h : data_iters) delete h;
-      delete h_data_input;
-    } else {
-      std::cerr << "Missing HistMaker data input for selection " << slabel << std::endl;
+
+      TH1D* h_data_input = IterMetricUtils::load_histmaker_data(fdata, isel, rs, Form("h_data_reco_%s_%s_draw", slabel, rs));
+      if (h_data_input) {
+        std::vector<TH1D*> data_iters;
+        for (int iter = 1; iter <= kNominalDrawIter; ++iter) {
+          IterMetricUtils::UnfoldResult res =
+            IterMetricUtils::run_full_chain(response_nominal, h_data_input, h_purity, h_efficiency, iter,
+                                            Form("data_%s_%s_iter%d", slabel, rs, iter));
+          data_iters.push_back(res.final);
+        }
+        draw_iteration_overlay(h_truth_total, data_iters, "Arb. Units", true, "",
+                               Form("%s/c_data_iterations_%s_nominal_%s.pdf", output_dir.c_str(), slabel, rs),
+                               cent_text, r,
+                               0.5, 1.5, 19.0, 60.0);
+        for (TH1D* h : data_iters) delete h;
+        delete h_data_input;
+      } else {
+        std::cerr << "Missing HistMaker data input for selection " << slabel << " " << rs << std::endl;
+      }
     }
   }
 

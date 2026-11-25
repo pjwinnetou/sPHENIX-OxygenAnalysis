@@ -20,10 +20,6 @@
 
 #include "../Headers/basicplotutils.h"
 
-// Pol1 fits of the MC MBD-efficiency hists (heffall_*, heffall_pt_*). Reads
-// mbdeff_mc_dijet{0,1}.root, writes mbdeff_effall_fits_mc_dijet{0,1}.root, and
-// drops per-cent PDFs into mbd_effall_plots_mc_dijet{0,1}/.
-
 namespace {
 constexpr const char* kBaseDir =
     "/sphenix/user/jpark4/Analysis/Oxygen/sPHENIX-OxygenAnalysis/Corrections";
@@ -39,7 +35,6 @@ double reduced_chi2(const TF1* fit)
   return fit->GetChisquare() / fit->GetNDF();
 }
 
-// Count bins inside the fit range that carry a usable (binomial) error.
 int count_fit_points(const TH1D* h, const Cfg& cfg)
 {
   int n = 0;
@@ -104,8 +99,6 @@ void draw_plot(TH1D* hist, TGraphAsymmErrors* graph, TF1* linear, const std::str
 
   if (linear) {
     linear->SetLineColor(kBlue + 1); linear->SetLineWidth(3); linear->SetLineStyle(1);
-    // Keep the TF1's fit range (no SetRange override) so the line stops at
-    // the actual fit boundary instead of extrapolating in cent3.
     linear->Draw("same");
   }
 

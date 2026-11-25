@@ -1,16 +1,3 @@
-// fit_raa_incl_covmat.cc
-//
-// Symmetric-covariance shortcut with D'Agostini iterative fix: fit
-// inclusive R_AA to pol0 and pol1 using one symmetrized systematic
-// covariance V_sym = 0.5*(Cov+ + Cov-).
-//
-// Cov+ / Cov- come from Systematics/make_raa_correlation.cc and are
-// RELATIVE covariances; scaled by mu_i*mu_j (the model prediction at the
-// current iteration) following D'Agostini to avoid Peelle's puzzle.
-//
-// Refs:
-//   D'Agostini, NIM A346 (1994) 306
-//   ATLAS+CMS top combination, arXiv:2205.13830
 
 #include <iostream>
 #include <string>

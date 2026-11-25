@@ -17,25 +17,6 @@
 #include "../Headers/basicplotutils.h"
 #include "../Headers/analysiscuts.h"
 
-// Trigger-efficiency-style spectra from the raw MBOnly TTree.
-//
-// Selection (matches the nominal data analysis):
-//   - ScaledTriggerBit[14] == 1                       (event-level trigger filter)
-//   - PassAnalysisEventCut(vz, mbd_nhits_*, mbd_qsum)
-//   - per subjet: |eta| < 0.7
-//   - per subjet: |t_corr| < kSubJetMbdTimeCut
-//       t_corr = (jet_sub_meantime - mbd_mean_time) - f_timing_shift_dijet1->Eval(jetfrac_sub_emcal)
-//
-// One pass over the input fills both selection variants:
-//   *_dijet0  — no dijet event filter (all events that pass event/jet selection)
-//   *_dijet1  — additionally require passes_dijet_selection(nJetsSub, jet_sub_e, jet_sub_phi)
-// For each variant, four histograms are filled:
-//   h_sub_jet_pt_calib_mb_<tag>        / h_sub_jet_pt_calib_livebit18_<tag>
-//   h_sub_jet_e_mb_<tag>               / h_sub_jet_e_livebit18_<tag>
-//
-// Multi-threaded via fork(); each thread writes its own ROOT file and the
-// parent merges them with hadd. Pattern mirrors Skimmer/skimjet_parallel_trigger.cc.
-
 using namespace std;
 
 namespace {
@@ -52,19 +33,9 @@ constexpr const char* kTimingShiftFitName = "f_timing_shift_dijet1";
 
 constexpr int kMaxJetBranch = 10000;
 
-// Two dijet variants filled in the same pass.
-//   dijet0 — no dijet event filter (inclusive)
-//   dijet1 — passes_dijet_selection (lead/sublead found globally by energy
-//            across all subjets, no eta filter on the dijet test itself)
 constexpr int kNDijet = 2;
 const char* const kDijetTag[kNDijet] = {"dijet0", "dijet1"};
 
-// Run-number filtering:
-//   - kBadRuns are dropped event-wide (never fill any histogram).
-//   - kDipRuns are additionally dropped only in the "_excldip" variant.
-// The "_excldip" set lets us see what the trigger-efficiency shape looks like
-// when the two anomalous late-run spikes seen in c_miss_vs_run_e16_19 are
-// removed; the nominal set still excludes the always-bad runs.
 constexpr int kNExcl = 2;
 const char* const kExclTag[kNExcl] = {"", "_excldip"};
 
@@ -79,22 +50,17 @@ inline bool is_dip_run(int r)
 
 
 struct HistSet {
-    // [excl][dijet]: excl=0 nominal (excludes only kBadRuns), excl=1 _excldip
-    // (also excludes kDipRuns). dijet=0 inclusive, dijet=1 passes_dijet_selection.
-    // Leading subjet = max jet_sub_e across all subjets with valid energy
-    // (no eta/timing pre-filter); the picked leading must then pass eta+timing.
     TH1D* h_pt_mb_lead[kNExcl][kNDijet]        = {};
     TH1D* h_pt_livebit18_lead[kNExcl][kNDijet] = {};
     TH1D* h_e_mb_lead[kNExcl][kNDijet]         = {};
     TH1D* h_e_livebit18_lead[kNExcl][kNDijet]  = {};
-    // Leading subjet, additionally required to satisfy |eta|<0.6.
     TH1D* h_pt_mb_lead06[kNExcl][kNDijet]        = {};
     TH1D* h_pt_livebit18_lead06[kNExcl][kNDijet] = {};
     TH1D* h_e_mb_lead06[kNExcl][kNDijet]         = {};
     TH1D* h_e_livebit18_lead06[kNExcl][kNDijet]  = {};
 };
 
-constexpr float kJetEtaCutLead06 = 0.6f;
+constexpr float kJetEtaCutLead06 = 0.6;
 
 void make_hist_set(HistSet& hs)
 {
@@ -170,9 +136,6 @@ bool run_thread(const std::string& infile, const std::string& thread_outfile,
         t->SetBranchStatus(b, 1);
     }
 
-    // Prefetch baskets of the active branches — eliminates the random-seek
-    // pattern that otherwise dominates wall time when many fork threads read
-    // the same TTree from GPFS.
     t->SetCacheSize(100 * 1024 * 1024);  // 100 MB per thread
     t->AddBranchToCache("*", true);
     t->StopCacheLearningPhase();
@@ -203,7 +166,6 @@ bool run_thread(const std::string& infile, const std::string& thread_outfile,
     t->SetBranchAddress("jet_sub_calib_pt",  jet_sub_calib_pt);
     t->SetBranchAddress("jetfrac_sub_emcal", jetfrac_sub_emcal);
 
-    // Output file + histograms owned by this thread's TFile so hadd sees them.
     TFile* wf = new TFile(thread_outfile.c_str(), "recreate");
     HistSet hs;
     make_hist_set(hs);
@@ -227,15 +189,10 @@ bool run_thread(const std::string& infile, const std::string& thread_outfile,
         const bool is_dijet  = passes_dijet_selection(nJetsSub, jet_sub_e, jet_sub_phi);
         const bool dip_event = is_dip_run(RunNumber);
         const int  max_excl  = dip_event ? 1 : kNExcl;  // skip _excldip fills for dip runs
-        const float mbd_mean_time_safe = std::isfinite(mbd_mean_time) ? mbd_mean_time : -999.f;
+        const float mbd_mean_time_safe = std::isfinite(mbd_mean_time) ? mbd_mean_time : -999.;
 
-        // Find the ABSOLUTE leading subjet (max jet_sub_e over all subjets
-        // with valid energy, no eta/timing pre-filter), then apply eta+timing
-        // to that single candidate. Events whose absolute leading fails the
-        // eta cut (|eta|<0.7 for _lead, |eta|<0.6 for _lead06) or the timing
-        // cut are dropped from the corresponding fills.
         int   lead_idx_abs  = -1;
-        float lead_maxe_abs = -1.0f;
+        float lead_maxe_abs = -1.0;
         for (int j = 0; j < nJetsSub; ++j) {
             if (jet_sub_e[j] < 0) continue;
             if (jet_sub_e[j] > lead_maxe_abs) {
@@ -255,7 +212,6 @@ bool run_thread(const std::string& infile, const std::string& thread_outfile,
             if (timing_ok && std::abs(jet_sub_eta[ja]) < kJetEtaCutLead06)   lead_idx06 = ja;
         }
 
-        // Leading-jet fill (once per event, if any subjet passed selection).
         if (lead_idx >= 0) {
             const double pt_lead = ApplyOOInSituJESCorrection(jet_sub_calib_pt[lead_idx]);
             const double e_lead  = jet_sub_e[lead_idx];
@@ -277,8 +233,6 @@ bool run_thread(const std::string& infile, const std::string& thread_outfile,
             }
         }
 
-        // Leading-jet fill restricted to |eta|<0.6 (re-selected within the
-        // tighter window, independent of lead_idx).
         if (lead_idx06 >= 0) {
             const double pt_lead06 = ApplyOOInSituJESCorrection(jet_sub_calib_pt[lead_idx06]);
             const double e_lead06  = jet_sub_e[lead_idx06];

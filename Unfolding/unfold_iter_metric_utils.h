@@ -60,6 +60,16 @@ namespace IterMetricUtils
     return clone_hist(hsrc, outname);
   }
 
+  inline TH1D* load_histmaker_data(TFile* fdata, const int isel, const char* rSuffix, const char* outname)
+  {
+    const std::string base = (isel == 0) ? std::string("h_sub_jet_pt_calib_cent_all")
+                                         : Form("h_sub_jet_pt_calib_cent_%d", isel - 1);
+    const std::string full = base + "_" + std::string(rSuffix);
+    TH1D* hsrc = static_cast<TH1D*>(fdata->Get(full.c_str()));
+    if (!hsrc) return nullptr;
+    return clone_hist(hsrc, outname);
+  }
+
   inline UnfoldResult run_full_chain(RooUnfoldResponse* response,
                                      TH1D* h_data_input,
                                      TH1D* h_purity,

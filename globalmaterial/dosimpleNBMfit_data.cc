@@ -98,8 +98,8 @@ void dosimpleNBMfit_data()
   }
 
   const double fullRangeMax = hMBD->GetXaxis()->GetXmax();
-  const double highfunc = 250.0;  // fit cap; hist may extend further (e.g. 260) for visual tail
-  const double highplot = fullRangeMax;  // plot axis range: show data up to hist xmax (e.g. 260)
+  const double highfunc = 250.0;
+  const double highplot = fullRangeMax;
 
   TF1 *fNBD = new TF1("nbd_data", NBDGlauberConv_data, 0, fullRangeMax, 4);
   fNBD->SetParameters(mu, k, alpha, N);
@@ -158,7 +158,7 @@ void dosimpleNBMfit_data()
   fNBD->SetLineColor(kRed+1);
   fNBD->SetLineWidth(3);
   fNBD->SetNpx(2000);
-  fNBD->SetRange(lowfit, highfunc);  // draw fit line only across fit range; data hist extends to highplot
+  fNBD->SetRange(lowfit, highfunc);
   fNBD->Draw("same");
 
   TLine *fitStart = new TLine(lowfit, hMBD->GetMinimum(), lowfit, hMBD->GetMaximum()/2.0);
@@ -212,7 +212,6 @@ void dosimpleNBMfit_data()
   unity->SetLineColor(kGray+2);
   unity->Draw();
 
-  // ---------- Build one deterministic CDF from the fitted TF1 ----------
   const int nCdfSteps = 200000;
   const double dxCdf = fullRangeMax / nCdfSteps;
   std::vector<double> xCdf(nCdfSteps + 1, 0.);
@@ -269,7 +268,6 @@ void dosimpleNBMfit_data()
     pout << "fit_range_high " << highfunc << "\n";
   }
 
-  // ---------- CENTRALITY BOUNDARIES FROM TF1 ----------
   auto findCentBounds = [&](int nDiv) -> std::vector<double>
   {
     std::vector<double> xb(nDiv + 1, 0.);
@@ -318,9 +316,6 @@ void dosimpleNBMfit_data()
     std::cout << "Done. Output: centrality_bounds_1pct_data.txt\n";
   }
 
-  // ---------- Print 0-20, 20-40, 40-60, 60-80% boundaries ----------
-  // Boundaries: x_cut where percent_high = 20, 40, 60, 80
-  // xb1[k] is the cut at "percent_high = k" (for k=1..100)
   std::cout << "\n===== Wide centrality bin boundaries (MBD charge sum) =====\n";
   std::cout << std::fixed << std::setprecision(4);
   std::cout << "0-20%:   " << xb1[20] << " <  Q_MBD < " << xb1[0]  << "\n";
@@ -329,7 +324,6 @@ void dosimpleNBMfit_data()
   std::cout << "60-80%:  " << xb1[80] << " <  Q_MBD < " << xb1[60] << "\n";
   std::cout << "===========================================================\n";
 
-  // ---------- CENTRALITY UNIFORMITY CHECK (read back from saved txt) ----------
   std::vector<double> xb1_from_file(101, 0.);
   xb1_from_file[0] = fullRangeMax;
   {

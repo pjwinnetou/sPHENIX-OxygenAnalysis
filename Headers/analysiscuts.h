@@ -49,14 +49,12 @@ inline bool PassAnalysisMbdChargeSumCutMC(double mbd_charge_sum)
 inline bool PassAnalysisEventCut(double vz, short mbd_nhits_south, short mbd_nhits_north, double mbd_charge_sum)
 {
   return PassAnalysisVzCut(vz)
-      && PassAnalysisMbdNhitCut(mbd_nhits_south, mbd_nhits_north)
       && PassAnalysisMbdChargeSumCut(mbd_charge_sum);
 }
 
 inline bool PassAnalysisEventCutMC(double vz, short mbd_nhits_south, short mbd_nhits_north, double mbd_charge_sum)
 {
   return PassAnalysisVzCut(vz)
-      && PassAnalysisMbdNhitCut(mbd_nhits_south, mbd_nhits_north)
       && PassAnalysisMbdChargeSumCutMC(mbd_charge_sum);
 }
 

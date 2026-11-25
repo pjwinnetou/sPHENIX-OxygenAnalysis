@@ -1,10 +1,3 @@
-// Spectrum-ratio comparison plots, modelled after FinalSpectra/c_spectrum_ratio_dijet_*.pdf,
-// but with:
-//   - "nominal" leg = nominal dijet1_ptrecoweight0 final spectrum
-//   - "new"     leg = this cross-check's bkg-removed dijet0_ptrecoweight0 final spectrum
-//   - ratio = Dijet (nominal) / No dijet (bkg-removed)
-//   - stat error only (no systematics band)
-// One plot per centrality: all + cent0..cent3.
 
 #include <iostream>
 #include <string>

@@ -1,313 +1,210 @@
-//////////////////////////////////////////////////////////
-// This class has been automatically generated on
-// Tue Mar  3 09:57:52 2026 by ROOT version 6.32.06
-// from TTree tree/
-// found on file: ../Skimmer/outree_skimjet_data_trigger_jet12_merged.root
-//////////////////////////////////////////////////////////
-
 #ifndef jettreesetup_h
 #define jettreesetup_h
 
 #include <TROOT.h>
 #include <TChain.h>
 #include <TFile.h>
+#include <TString.h>
+
+static const int    kNR              = 6;
+static const float  kJetR[kNR]       = { 0.3, 0.4, 0.5, 0.6, 0.7, 0.8 };
+static const char  *kJetRSuffix[kNR] = { "r03","r04","r05","r06","r07","r08" };
 
 static const int kMaxJetTreeBranch = 10000;
 
-   TTree          *fChain;   //!pointer to the analyzed TTree or TChain
-   Int_t           fCurrent; //!current Tree number in a TChain
+TTree *fChain;
+Int_t  fCurrent;
 
-   // ── Common branches (data + MC) ─────────────────────────────────────────
-   Float16_t       vz;
-   Int_t           centbin;
-   Float16_t       mbd_charge_sum;
-   Float16_t       mbd_mean_time;
-   Short_t         mbd_nhits_south;
-   Short_t         mbd_nhits_north;
-   // South/north MBD timing (data skimmer; declared for common access)
-   Float16_t       mbd_time_south;
-   Float16_t       mbd_time_north;
-   // Calorimeter ET (MC skimmer; declared for common access)
-   Float_t         totalemcal_et;
-   Float_t         totalcalo_et;
-   Bool_t          isdijet;          // true if event passes dijet selection (data + MC)
+Float16_t vz;
+Int_t     centbin;
+Float16_t mbd_charge_sum;
+Float16_t mbd_mean_time;
+Short_t   mbd_nhits_south;
+Short_t   mbd_nhits_north;
+Float_t   totalemcal_et;
+Float_t   totalcalo_et;
+Bool_t    isdijet[kNR];
 
-   // ── Data-only branches ───────────────────────────────────────────────────
-   Int_t           runnumber;
-   Float16_t       leading_jet_e;
-   Float16_t       leading_jet_pt;
-   Float16_t       leading_jet_eta;
-   Float16_t       leading_jet_phi;
-   Float16_t       leading_jet_time;
-   Float16_t       leading_jet_mbd_time;
-   Float16_t       leading_jet_pt_calib;
-   Float16_t       leading_subjet_pt;
-   Float16_t       leading_subjet_eta;
-   Float16_t       leading_subjet_phi;
-   Float16_t       leading_subjet_time;
-   Float16_t       leading_subjet_mbd_time;
-   Float16_t       leading_subjet_pt_calib;
-   Float16_t       subleading_jet_pt;
-   Float16_t       subleading_jet_eta;
-   Float16_t       subleading_jet_phi;
-   Float16_t       subleading_jet_time;
-   Float16_t       subleading_jet_mbd_time;
-   Float16_t       subleading_jet_pt_calib;
-   Float16_t       subleading_subjet_pt;
-   Float16_t       subleading_subjet_eta;
-   Float16_t       subleading_subjet_phi;
-   Float16_t       subleading_subjet_time;
-   Float16_t       subleading_subjet_mbd_time;
-   Float16_t       subleading_subjet_pt_calib;
-   Short_t         nJets;
-   Float16_t       jet_e[kMaxJetTreeBranch];            //[nJets]
-   Float16_t       jet_pt[kMaxJetTreeBranch];           //[nJets]
-   Float16_t       jet_eta[kMaxJetTreeBranch];          //[nJets]
-   Float16_t       jet_phi[kMaxJetTreeBranch];          //[nJets]
-   Float16_t       jet_time[kMaxJetTreeBranch];         //[nJets]
-   Float16_t       jet_mbd_time[kMaxJetTreeBranch];     //[nJets]
-   Float16_t       jet_calib_pt[kMaxJetTreeBranch];     //[nJets]
-   Short_t         nJetsSub;
-   Float16_t       jet_sub_pt[kMaxJetTreeBranch];       //[nJetsSub]
-   Float16_t       jet_sub_eta[kMaxJetTreeBranch];      //[nJetsSub]
-   Float16_t       jet_sub_e[kMaxJetTreeBranch];      //[nJetsSub]
-   Float16_t       jet_sub_phi[kMaxJetTreeBranch];      //[nJetsSub]
-   Float16_t       jet_sub_time[kMaxJetTreeBranch];     //[nJetsSub]
-   Float16_t       jet_sub_mbd_time[kMaxJetTreeBranch]; //[nJetsSub]
-   Float16_t       jet_sub_calib_pt[kMaxJetTreeBranch]; //[nJetsSubCalib]
-   Float16_t       jet_sub_calib_eta[kMaxJetTreeBranch];//[nJetsSubCalib]
-   Float16_t       jet_sub_calib_phi[kMaxJetTreeBranch];//[nJetsSubCalib]
-   Float16_t       jet_sub_emcalfrac[kMaxJetTreeBranch];//[nJetsSub]
-   Float16_t       jet_sub_ihcalfrac[kMaxJetTreeBranch];//[nJetsSub]
-   Float16_t       jet_sub_ohcalfrac[kMaxJetTreeBranch];//[nJetsSub]
-   Float16_t       dijet_dphi;
-   Float16_t       dijet_xj;
-   Float16_t       dijet_dphi_sub;
-   Float16_t       dijet_xj_sub;
+Int_t     runnumber;
+Float16_t leading_subjet_e         [kNR];
+Float16_t leading_subjet_pt        [kNR];
+Float16_t leading_subjet_eta       [kNR];
+Float16_t leading_subjet_phi       [kNR];
+Float16_t leading_subjet_time      [kNR];
+Float16_t leading_subjet_mbd_time  [kNR];
+Float16_t leading_subjet_pt_calib  [kNR];
+Float16_t subleading_subjet_pt       [kNR];
+Float16_t subleading_subjet_eta      [kNR];
+Float16_t subleading_subjet_phi      [kNR];
+Float16_t subleading_subjet_time     [kNR];
+Float16_t subleading_subjet_mbd_time [kNR];
+Float16_t subleading_subjet_pt_calib [kNR];
+Float16_t dijet_dphi_sub [kNR];
+Float16_t dijet_xj_sub   [kNR];
 
-   // ── MC-only branches ─────────────────────────────────────────────────────
-   Float_t         truthvz;       // MC-gen / embedded truth vertex z [cm] (optional branch)
-   Float_t         totaltruth_et; // MC truth ΣE_T [GeV]
-   Double_t        weight;
-   Int_t           nJetsReco;
-   Float_t         jet_reco_e[kMaxJetTreeBranch];         //[nJetsReco]
-   Float_t         jet_reco_pt[kMaxJetTreeBranch];         //[nJetsReco]
-   Float_t         jet_reco_pt_calib[kMaxJetTreeBranch];   //[nJetsReco]
-   Float_t         jet_reco_eta[kMaxJetTreeBranch];        //[nJetsReco]
-   Float_t         jet_reco_phi[kMaxJetTreeBranch];        //[nJetsReco]
-   Float_t         jetfrac_ihcal[kMaxJetTreeBranch];   //[nJetsReco]
-   Float_t         jetfrac_emcal[kMaxJetTreeBranch];   //[nJetsReco]
-   Float_t         jetfrac_ohcal[kMaxJetTreeBranch];   //[nJetsReco]
-   Int_t           nJetsTruth;
-   Float_t         jet_truth_pt[kMaxJetTreeBranch];        //[nJetsTruth]
-   Float_t         jet_truth_eta[kMaxJetTreeBranch];       //[nJetsTruth]
-   Float_t         jet_truth_phi[kMaxJetTreeBranch];       //[nJetsTruth]
+Short_t   nJetsSub          [kNR];
+Float16_t jet_sub_e         [kNR][kMaxJetTreeBranch];
+Float16_t jet_sub_pt        [kNR][kMaxJetTreeBranch];
+Float16_t jet_sub_eta       [kNR][kMaxJetTreeBranch];
+Float16_t jet_sub_phi       [kNR][kMaxJetTreeBranch];
+Float16_t jet_sub_time      [kNR][kMaxJetTreeBranch];
+Float16_t jet_sub_mbd_time  [kNR][kMaxJetTreeBranch];
+Float16_t jet_sub_calib_pt  [kNR][kMaxJetTreeBranch];
+Float16_t jet_sub_emcalfrac [kNR][kMaxJetTreeBranch];
+Float16_t jet_sub_ihcalfrac [kNR][kMaxJetTreeBranch];
+Float16_t jet_sub_ohcalfrac [kNR][kMaxJetTreeBranch];
+Float16_t jet_sub_UE_emcal  [kNR][kMaxJetTreeBranch];
+Float16_t jet_sub_UE_ihcal  [kNR][kMaxJetTreeBranch];
+Float16_t jet_sub_UE_ohcal  [kNR][kMaxJetTreeBranch];
 
-   TBranch        *b_vz;            //!
-   TBranch        *b_centbin;       //!
-   TBranch        *b_mbd_charge_sum;//!
-   TBranch        *b_mbd_mean_time; //!
-   TBranch        *b_mbd_nhits_south;//!
-   TBranch        *b_mbd_nhits_north;//!
-   TBranch        *b_mbd_time_south;//!
-   TBranch        *b_mbd_time_north;//!
-   TBranch        *b_totalemcal_et; //!
-   TBranch        *b_totalcalo_et;  //!
-   TBranch        *b_isdijet;       //!
+Float_t   truthvz;
+Float_t   totaltruth_et;
+Float_t   npart;
+Float_t   ncoll;
+Double_t  weight;
+Short_t   mc_sample;
+Bool_t    truth_inwindow[kNR];
 
-   TBranch        *b_runnumber;   //!
-   TBranch        *b_leading_jet_e;   //!
-   TBranch        *b_leading_jet_pt;   //!
-   TBranch        *b_leading_jet_eta;   //!
-   TBranch        *b_leading_jet_phi;   //!
-   TBranch        *b_leading_jet_time;   //!
-   TBranch        *b_leading_jet_mbd_time;   //!
-   TBranch        *b_leading_jet_pt_calib;   //!
-   TBranch        *b_leading_subjet_pt;   //!
-   TBranch        *b_leading_subjet_eta;   //!
-   TBranch        *b_leading_subjet_phi;   //!
-   TBranch        *b_leading_subjet_time;   //!
-   TBranch        *b_leading_subjet_mbd_time;   //!
-   TBranch        *b_leading_subjet_pt_calib;   //!
-   TBranch        *b_subleading_jet_pt;   //!
-   TBranch        *b_subleading_jet_eta;   //!
-   TBranch        *b_subleading_jet_phi;   //!
-   TBranch        *b_subleading_jet_time;   //!
-   TBranch        *b_subleading_jet_mbd_time;   //!
-   TBranch        *b_subleading_jet_pt_calib;   //!
-   TBranch        *b_subleading_subjet_pt;   //!
-   TBranch        *b_subleading_subjet_eta;   //!
-   TBranch        *b_subleading_subjet_phi;   //!
-   TBranch        *b_subleading_subjet_time;   //!
-   TBranch        *b_subleading_subjet_mbd_time;   //!
-   TBranch        *b_subleading_subjet_pt_calib;   //!
-   TBranch        *b_nJets;   //!
-   TBranch        *b_jet_e;   //!
-   TBranch        *b_jet_pt;   //!
-   TBranch        *b_jet_eta;   //!
-   TBranch        *b_jet_phi;   //!
-   TBranch        *b_jet_time;   //!
-   TBranch        *b_jet_mbd_time;   //!
-   TBranch        *b_jet_calib_pt;   //!
-   TBranch        *b_nJetsSub;   //!
-   TBranch        *b_jet_sub_pt;   //!
-   TBranch        *b_jet_sub_e;   //!
-   TBranch        *b_jet_sub_eta;   //!
-   TBranch        *b_jet_sub_phi;   //!
-   TBranch        *b_jet_sub_time;   //!
-   TBranch        *b_jet_sub_mbd_time;   //!
-   TBranch        *b_nJetsSubCalib;   //!
-   TBranch        *b_jet_sub_calib_pt;   //!
-   TBranch        *b_jet_sub_calib_eta;   //!
-   TBranch        *b_jet_sub_calib_phi;   //!
-   TBranch        *b_jet_sub_emcalfrac;   //!
-   TBranch        *b_jet_sub_ihcalfrac;   //!
-   TBranch        *b_jet_sub_ohcalfrac;   //!
-   TBranch        *b_dijet_dphi;   //!
-   TBranch        *b_dijet_xj;   //!
-   TBranch        *b_dijet_dphi_sub;   //!
-   TBranch        *b_dijet_xj_sub;   //!
+Int_t   nJetsReco        [kNR];
+Float_t jet_reco_e       [kNR][kMaxJetTreeBranch];
+Float_t jet_reco_pt      [kNR][kMaxJetTreeBranch];
+Float_t jet_reco_pt_calib[kNR][kMaxJetTreeBranch];
+Float_t jet_reco_eta     [kNR][kMaxJetTreeBranch];
+Float_t jet_reco_phi     [kNR][kMaxJetTreeBranch];
+Float_t jetfrac_ihcal    [kNR][kMaxJetTreeBranch];
+Float_t jetfrac_emcal    [kNR][kMaxJetTreeBranch];
+Float_t jetfrac_ohcal    [kNR][kMaxJetTreeBranch];
+Float_t jet_UE_emcal     [kNR][kMaxJetTreeBranch];
+Float_t jet_UE_ihcal     [kNR][kMaxJetTreeBranch];
+Float_t jet_UE_ohcal     [kNR][kMaxJetTreeBranch];
 
-   TBranch        *b_truthvz;           //!
-   TBranch        *b_totaltruth_et;     //!
-   TBranch        *b_weight;            //!
-   TBranch        *b_nJetsReco;         //!
-   TBranch        *b_jet_reco_pt;       //!
-   TBranch        *b_jet_reco_pt_calib; //!
-   TBranch        *b_jet_reco_e;      //!
-   TBranch        *b_jet_reco_eta;      //!
-   TBranch        *b_jet_reco_phi;      //!
-   TBranch        *b_jetfrac_ihcal; //!
-   TBranch        *b_jetfrac_emcal; //!
-   TBranch        *b_jetfrac_ohcal; //!
-   TBranch        *b_nJetsTruth;        //!
-   TBranch        *b_jet_truth_pt;      //!
-   TBranch        *b_jet_truth_eta;     //!
-   TBranch        *b_jet_truth_phi;     //!
+Int_t   nJetsTruth   [kNR];
+Float_t jet_truth_pt [kNR][kMaxJetTreeBranch];
+Float_t jet_truth_eta[kNR][kMaxJetTreeBranch];
+Float_t jet_truth_phi[kNR][kMaxJetTreeBranch];
 
+// Common TBranch
+TBranch *b_vz, *b_centbin, *b_mbd_charge_sum, *b_mbd_mean_time;
+TBranch *b_mbd_nhits_south, *b_mbd_nhits_north;
+TBranch *b_totalemcal_et, *b_totalcalo_et;
+TBranch *b_isdijet;
+
+// Data-only TBranch
+TBranch *b_runnumber;
+TBranch *b_leading_subjet_e, *b_leading_subjet_pt, *b_leading_subjet_eta;
+TBranch *b_leading_subjet_phi, *b_leading_subjet_time, *b_leading_subjet_mbd_time;
+TBranch *b_leading_subjet_pt_calib;
+TBranch *b_subleading_subjet_pt, *b_subleading_subjet_eta, *b_subleading_subjet_phi;
+TBranch *b_subleading_subjet_time, *b_subleading_subjet_mbd_time;
+TBranch *b_subleading_subjet_pt_calib;
+TBranch *b_dijet_dphi_sub, *b_dijet_xj_sub;
+TBranch *b_nJetsSub[kNR];
+TBranch *b_jet_sub_e[kNR], *b_jet_sub_pt[kNR], *b_jet_sub_eta[kNR], *b_jet_sub_phi[kNR];
+TBranch *b_jet_sub_time[kNR], *b_jet_sub_mbd_time[kNR], *b_jet_sub_calib_pt[kNR];
+TBranch *b_jet_sub_emcalfrac[kNR], *b_jet_sub_ihcalfrac[kNR], *b_jet_sub_ohcalfrac[kNR];
+TBranch *b_jet_sub_UE_emcal[kNR], *b_jet_sub_UE_ihcal[kNR], *b_jet_sub_UE_ohcal[kNR];
+
+// MC-only TBranch
+TBranch *b_truthvz, *b_totaltruth_et, *b_npart, *b_ncoll, *b_weight, *b_sample;
+TBranch *b_truth_inwindow;
+TBranch *b_nJetsReco[kNR];
+TBranch *b_jet_reco_e[kNR], *b_jet_reco_pt[kNR], *b_jet_reco_pt_calib[kNR];
+TBranch *b_jet_reco_eta[kNR], *b_jet_reco_phi[kNR];
+TBranch *b_jetfrac_ihcal[kNR], *b_jetfrac_emcal[kNR], *b_jetfrac_ohcal[kNR];
+TBranch *b_jet_UE_emcal[kNR], *b_jet_UE_ihcal[kNR], *b_jet_UE_ohcal[kNR];
+TBranch *b_nJetsTruth[kNR];
+TBranch *b_jet_truth_pt[kNR], *b_jet_truth_eta[kNR], *b_jet_truth_phi[kNR];
 
 
 void jettreesetup(TTree *fChain, bool isMC)
 {
-   fChain->SetBranchAddress("vz",            &vz,            &b_vz);
-   fChain->SetBranchAddress("centbin",       &centbin,       &b_centbin);
-   fChain->SetBranchAddress("mbd_charge_sum",&mbd_charge_sum,&b_mbd_charge_sum);
-   fChain->SetBranchAddress("mbd_mean_time", &mbd_mean_time, &b_mbd_mean_time);
-   if (fChain->GetBranch("mbd_nhits_south")) {
-      fChain->SetBranchAddress("mbd_nhits_south", &mbd_nhits_south, &b_mbd_nhits_south);
-   } else {
-      mbd_nhits_south = 0;
-   }
-   if (fChain->GetBranch("mbd_nhits_north")) {
-      fChain->SetBranchAddress("mbd_nhits_north", &mbd_nhits_north, &b_mbd_nhits_north);
-   } else {
-      mbd_nhits_north = 0;
-   }
-   fChain->SetBranchAddress("totalemcal_et",    &totalemcal_et,    &b_totalemcal_et);
-   fChain->SetBranchAddress("totalcalo_et",     &totalcalo_et,     &b_totalcalo_et);
-   if (fChain->GetBranch("mbd_time_south")) {
-      fChain->SetBranchAddress("mbd_time_south", &mbd_time_south, &b_mbd_time_south);
-   } else {
-      mbd_time_south = 0.;
-   }
-   if (fChain->GetBranch("mbd_time_north")) {
-      fChain->SetBranchAddress("mbd_time_north", &mbd_time_north, &b_mbd_time_north);
-   } else {
-      mbd_time_north = 0.;
-   }
-   if (fChain->GetBranch("isdijet")) {
-      fChain->SetBranchAddress("isdijet", &isdijet, &b_isdijet);
-   } else {
-      isdijet = false;
-   }
+    // Common event-level
+    fChain->SetBranchAddress("vz",             &vz,             &b_vz);
+    fChain->SetBranchAddress("centbin",        &centbin,        &b_centbin);
+    fChain->SetBranchAddress("mbd_charge_sum", &mbd_charge_sum, &b_mbd_charge_sum);
+    fChain->SetBranchAddress("mbd_mean_time",  &mbd_mean_time,  &b_mbd_mean_time);
+    if (fChain->GetBranch("mbd_nhits_south")) {
+        fChain->SetBranchAddress("mbd_nhits_south", &mbd_nhits_south, &b_mbd_nhits_south);
+    } else {
+        mbd_nhits_south = 0;
+    }
+    if (fChain->GetBranch("mbd_nhits_north")) {
+        fChain->SetBranchAddress("mbd_nhits_north", &mbd_nhits_north, &b_mbd_nhits_north);
+    } else {
+        mbd_nhits_north = 0;
+    }
+    fChain->SetBranchAddress("totalemcal_et", &totalemcal_et, &b_totalemcal_et);
+    fChain->SetBranchAddress("totalcalo_et",  &totalcalo_et,  &b_totalcalo_et);
+    fChain->SetBranchAddress("isdijet",       isdijet,        &b_isdijet);
 
-   if (isMC)
-   {
-      if (fChain->GetBranch("truthvz")) {
-         fChain->SetBranchAddress("truthvz", &truthvz, &b_truthvz);
-      } else {
-         truthvz = 0.;
-      }
-      if (fChain->GetBranch("totaltruth_et")) {
-         fChain->SetBranchAddress("totaltruth_et", &totaltruth_et, &b_totaltruth_et);
-      } else {
-         totaltruth_et = 0.;
-      }
-      fChain->SetBranchAddress("weight",             &weight,           &b_weight);
-      fChain->SetBranchAddress("nJetsReco",          &nJetsReco,        &b_nJetsReco);
-      fChain->SetBranchAddress("jet_reco_pt",        jet_reco_pt,       &b_jet_reco_pt);
-      fChain->SetBranchAddress("jet_reco_pt_calib",  jet_reco_pt_calib, &b_jet_reco_pt_calib);
-      fChain->SetBranchAddress("jet_reco_e",         jet_reco_e,        &b_jet_reco_e);
-      fChain->SetBranchAddress("jet_reco_eta",       jet_reco_eta,      &b_jet_reco_eta);
-      fChain->SetBranchAddress("jet_reco_phi",       jet_reco_phi,      &b_jet_reco_phi);
-      fChain->SetBranchAddress("jetfrac_emcal",      jetfrac_emcal,     &b_jetfrac_emcal);
-      fChain->SetBranchAddress("jetfrac_ihcal",      jetfrac_ihcal,     &b_jetfrac_ihcal);
-      fChain->SetBranchAddress("jetfrac_ohcal",      jetfrac_ohcal,     &b_jetfrac_ohcal);
-      fChain->SetBranchAddress("nJetsTruth",         &nJetsTruth,       &b_nJetsTruth);
-      fChain->SetBranchAddress("jet_truth_pt",       jet_truth_pt,      &b_jet_truth_pt);
-      fChain->SetBranchAddress("jet_truth_eta",      jet_truth_eta,     &b_jet_truth_eta);
-      fChain->SetBranchAddress("jet_truth_phi",      jet_truth_phi,     &b_jet_truth_phi);
-   }
-   else
-   {
-      fChain->SetBranchAddress("runnumber",      &runnumber,      &b_runnumber);
-      fChain->SetBranchAddress("leading_jet_e",              &leading_jet_e,              &b_leading_jet_e);
-      fChain->SetBranchAddress("leading_jet_pt",             &leading_jet_pt,             &b_leading_jet_pt);
-      fChain->SetBranchAddress("leading_jet_eta",            &leading_jet_eta,            &b_leading_jet_eta);
-      fChain->SetBranchAddress("leading_jet_phi",            &leading_jet_phi,            &b_leading_jet_phi);
-      fChain->SetBranchAddress("leading_jet_time",           &leading_jet_time,           &b_leading_jet_time);
-      fChain->SetBranchAddress("leading_jet_mbd_time",       &leading_jet_mbd_time,       &b_leading_jet_mbd_time);
-      fChain->SetBranchAddress("leading_jet_pt_calib",       &leading_jet_pt_calib,       &b_leading_jet_pt_calib);
-      fChain->SetBranchAddress("leading_subjet_pt",          &leading_subjet_pt,          &b_leading_subjet_pt);
-      fChain->SetBranchAddress("leading_subjet_eta",         &leading_subjet_eta,         &b_leading_subjet_eta);
-      fChain->SetBranchAddress("leading_subjet_phi",         &leading_subjet_phi,         &b_leading_subjet_phi);
-      fChain->SetBranchAddress("leading_subjet_time",        &leading_subjet_time,        &b_leading_subjet_time);
-      fChain->SetBranchAddress("leading_subjet_mbd_time",    &leading_subjet_mbd_time,    &b_leading_subjet_mbd_time);
-      fChain->SetBranchAddress("leading_subjet_pt_calib",    &leading_subjet_pt_calib,    &b_leading_subjet_pt_calib);
-      fChain->SetBranchAddress("subleading_jet_pt",          &subleading_jet_pt,          &b_subleading_jet_pt);
-      fChain->SetBranchAddress("subleading_jet_eta",         &subleading_jet_eta,         &b_subleading_jet_eta);
-      fChain->SetBranchAddress("subleading_jet_phi",         &subleading_jet_phi,         &b_subleading_jet_phi);
-      fChain->SetBranchAddress("subleading_jet_time",        &subleading_jet_time,        &b_subleading_jet_time);
-      fChain->SetBranchAddress("subleading_jet_mbd_time",    &subleading_jet_mbd_time,    &b_subleading_jet_mbd_time);
-      fChain->SetBranchAddress("subleading_jet_pt_calib",    &subleading_jet_pt_calib,    &b_subleading_jet_pt_calib);
-      fChain->SetBranchAddress("subleading_subjet_pt",       &subleading_subjet_pt,       &b_subleading_subjet_pt);
-      fChain->SetBranchAddress("subleading_subjet_eta",      &subleading_subjet_eta,      &b_subleading_subjet_eta);
-      fChain->SetBranchAddress("subleading_subjet_phi",      &subleading_subjet_phi,      &b_subleading_subjet_phi);
-      fChain->SetBranchAddress("subleading_subjet_time",     &subleading_subjet_time,     &b_subleading_subjet_time);
-      fChain->SetBranchAddress("subleading_subjet_mbd_time", &subleading_subjet_mbd_time, &b_subleading_subjet_mbd_time);
-      fChain->SetBranchAddress("subleading_subjet_pt_calib", &subleading_subjet_pt_calib, &b_subleading_subjet_pt_calib);
-      fChain->SetBranchAddress("nJets",            &nJets,            &b_nJets);
-      fChain->SetBranchAddress("jet_e",             jet_e,             &b_jet_e);
-      fChain->SetBranchAddress("jet_pt",            jet_pt,            &b_jet_pt);
-      fChain->SetBranchAddress("jet_eta",           jet_eta,           &b_jet_eta);
-      fChain->SetBranchAddress("jet_phi",           jet_phi,           &b_jet_phi);
-      fChain->SetBranchAddress("jet_time",          jet_time,          &b_jet_time);
-      fChain->SetBranchAddress("jet_mbd_time",      jet_mbd_time,      &b_jet_mbd_time);
-      fChain->SetBranchAddress("jet_calib_pt",      jet_calib_pt,      &b_jet_calib_pt);
-      fChain->SetBranchAddress("nJetsSub",          &nJetsSub,         &b_nJetsSub);
-      fChain->SetBranchAddress("jet_sub_pt",        jet_sub_pt,        &b_jet_sub_pt);
-      fChain->SetBranchAddress("jet_sub_e",       jet_sub_e,       &b_jet_sub_e);
-      fChain->SetBranchAddress("jet_sub_eta",       jet_sub_eta,       &b_jet_sub_eta);
-      fChain->SetBranchAddress("jet_sub_phi",       jet_sub_phi,       &b_jet_sub_phi);
-      fChain->SetBranchAddress("jet_sub_time",      jet_sub_time,      &b_jet_sub_time);
-      fChain->SetBranchAddress("jet_sub_mbd_time",  jet_sub_mbd_time,  &b_jet_sub_mbd_time);
-      fChain->SetBranchAddress("jet_sub_calib_pt",  jet_sub_calib_pt,  &b_jet_sub_calib_pt);
-      fChain->SetBranchAddress("jet_sub_calib_eta", jet_sub_calib_eta, &b_jet_sub_calib_eta);
-      fChain->SetBranchAddress("jet_sub_calib_phi", jet_sub_calib_phi, &b_jet_sub_calib_phi);
-      if (fChain->GetBranch("jet_sub_emcalfrac")) {
-         fChain->SetBranchAddress("jet_sub_emcalfrac", jet_sub_emcalfrac, &b_jet_sub_emcalfrac);
-      }
-      if (fChain->GetBranch("jet_sub_ihcalfrac")) {
-         fChain->SetBranchAddress("jet_sub_ihcalfrac", jet_sub_ihcalfrac, &b_jet_sub_ihcalfrac);
-      }
-      if (fChain->GetBranch("jet_sub_ohcalfrac")) {
-         fChain->SetBranchAddress("jet_sub_ohcalfrac", jet_sub_ohcalfrac, &b_jet_sub_ohcalfrac);
-      }
-      fChain->SetBranchAddress("dijet_dphi",     &dijet_dphi,     &b_dijet_dphi);
-      fChain->SetBranchAddress("dijet_xj",       &dijet_xj,       &b_dijet_xj);
-      fChain->SetBranchAddress("dijet_dphi_sub", &dijet_dphi_sub, &b_dijet_dphi_sub);
-      fChain->SetBranchAddress("dijet_xj_sub",   &dijet_xj_sub,   &b_dijet_xj_sub);
-   }
+    if (isMC) {
+        fChain->SetBranchAddress("truthvz",       &truthvz,       &b_truthvz);
+        fChain->SetBranchAddress("totaltruth_et", &totaltruth_et, &b_totaltruth_et);
+        if (fChain->GetBranch("npart")) fChain->SetBranchAddress("npart", &npart, &b_npart);
+        if (fChain->GetBranch("ncoll")) fChain->SetBranchAddress("ncoll", &ncoll, &b_ncoll);
+        fChain->SetBranchAddress("weight", &weight, &b_weight);
+        if (fChain->GetBranch("sample")) fChain->SetBranchAddress("sample", &mc_sample, &b_sample);
+        if (fChain->GetBranch("truth_inwindow"))
+            fChain->SetBranchAddress("truth_inwindow", truth_inwindow, &b_truth_inwindow);
+
+        for (int r = 0; r < kNR; ++r) {
+            const char *s = kJetRSuffix[r];
+            fChain->SetBranchAddress(Form("nJetsReco_%s",s),        &nJetsReco[r],        &b_nJetsReco[r]);
+            fChain->SetBranchAddress(Form("jet_reco_%s_e",s),        jet_reco_e[r],        &b_jet_reco_e[r]);
+            fChain->SetBranchAddress(Form("jet_reco_%s_pt",s),       jet_reco_pt[r],       &b_jet_reco_pt[r]);
+            fChain->SetBranchAddress(Form("jet_reco_%s_pt_calib",s), jet_reco_pt_calib[r], &b_jet_reco_pt_calib[r]);
+            fChain->SetBranchAddress(Form("jet_reco_%s_eta",s),      jet_reco_eta[r],      &b_jet_reco_eta[r]);
+            fChain->SetBranchAddress(Form("jet_reco_%s_phi",s),      jet_reco_phi[r],      &b_jet_reco_phi[r]);
+            fChain->SetBranchAddress(Form("jetfrac_%s_ihcal",s),     jetfrac_ihcal[r],     &b_jetfrac_ihcal[r]);
+            fChain->SetBranchAddress(Form("jetfrac_%s_emcal",s),     jetfrac_emcal[r],     &b_jetfrac_emcal[r]);
+            fChain->SetBranchAddress(Form("jetfrac_%s_ohcal",s),     jetfrac_ohcal[r],     &b_jetfrac_ohcal[r]);
+            if (fChain->GetBranch(Form("jet_%s_UE_emcal",s)))
+                fChain->SetBranchAddress(Form("jet_%s_UE_emcal",s), jet_UE_emcal[r], &b_jet_UE_emcal[r]);
+            if (fChain->GetBranch(Form("jet_%s_UE_ihcal",s)))
+                fChain->SetBranchAddress(Form("jet_%s_UE_ihcal",s), jet_UE_ihcal[r], &b_jet_UE_ihcal[r]);
+            if (fChain->GetBranch(Form("jet_%s_UE_ohcal",s)))
+                fChain->SetBranchAddress(Form("jet_%s_UE_ohcal",s), jet_UE_ohcal[r], &b_jet_UE_ohcal[r]);
+            fChain->SetBranchAddress(Form("nJetsTruth_%s",s),   &nJetsTruth[r],   &b_nJetsTruth[r]);
+            fChain->SetBranchAddress(Form("jet_truth_%s_pt",s),  jet_truth_pt[r],  &b_jet_truth_pt[r]);
+            fChain->SetBranchAddress(Form("jet_truth_%s_eta",s), jet_truth_eta[r], &b_jet_truth_eta[r]);
+            fChain->SetBranchAddress(Form("jet_truth_%s_phi",s), jet_truth_phi[r], &b_jet_truth_phi[r]);
+        }
+    } else {
+        fChain->SetBranchAddress("runnumber",                  &runnumber,                  &b_runnumber);
+        fChain->SetBranchAddress("leading_subjet_e",            leading_subjet_e,            &b_leading_subjet_e);
+        fChain->SetBranchAddress("leading_subjet_pt",           leading_subjet_pt,           &b_leading_subjet_pt);
+        fChain->SetBranchAddress("leading_subjet_eta",          leading_subjet_eta,          &b_leading_subjet_eta);
+        fChain->SetBranchAddress("leading_subjet_phi",          leading_subjet_phi,          &b_leading_subjet_phi);
+        fChain->SetBranchAddress("leading_subjet_time",         leading_subjet_time,         &b_leading_subjet_time);
+        fChain->SetBranchAddress("leading_subjet_mbd_time",     leading_subjet_mbd_time,     &b_leading_subjet_mbd_time);
+        fChain->SetBranchAddress("leading_subjet_pt_calib",     leading_subjet_pt_calib,     &b_leading_subjet_pt_calib);
+        fChain->SetBranchAddress("subleading_subjet_pt",        subleading_subjet_pt,        &b_subleading_subjet_pt);
+        fChain->SetBranchAddress("subleading_subjet_eta",       subleading_subjet_eta,       &b_subleading_subjet_eta);
+        fChain->SetBranchAddress("subleading_subjet_phi",       subleading_subjet_phi,       &b_subleading_subjet_phi);
+        fChain->SetBranchAddress("subleading_subjet_time",      subleading_subjet_time,      &b_subleading_subjet_time);
+        fChain->SetBranchAddress("subleading_subjet_mbd_time",  subleading_subjet_mbd_time,  &b_subleading_subjet_mbd_time);
+        fChain->SetBranchAddress("subleading_subjet_pt_calib",  subleading_subjet_pt_calib,  &b_subleading_subjet_pt_calib);
+        fChain->SetBranchAddress("dijet_dphi_sub",              dijet_dphi_sub,              &b_dijet_dphi_sub);
+        fChain->SetBranchAddress("dijet_xj_sub",                dijet_xj_sub,                &b_dijet_xj_sub);
+
+        for (int r = 0; r < kNR; ++r) {
+            const char *s = kJetRSuffix[r];
+            fChain->SetBranchAddress(Form("nJetsSub_%s",s),         &nJetsSub[r],         &b_nJetsSub[r]);
+            fChain->SetBranchAddress(Form("jet_sub_%s_e",s),         jet_sub_e[r],         &b_jet_sub_e[r]);
+            fChain->SetBranchAddress(Form("jet_sub_%s_pt",s),        jet_sub_pt[r],        &b_jet_sub_pt[r]);
+            fChain->SetBranchAddress(Form("jet_sub_%s_eta",s),       jet_sub_eta[r],       &b_jet_sub_eta[r]);
+            fChain->SetBranchAddress(Form("jet_sub_%s_phi",s),       jet_sub_phi[r],       &b_jet_sub_phi[r]);
+            fChain->SetBranchAddress(Form("jet_sub_%s_time",s),      jet_sub_time[r],      &b_jet_sub_time[r]);
+            fChain->SetBranchAddress(Form("jet_sub_%s_mbd_time",s),  jet_sub_mbd_time[r],  &b_jet_sub_mbd_time[r]);
+            fChain->SetBranchAddress(Form("jet_sub_%s_calib_pt",s),  jet_sub_calib_pt[r],  &b_jet_sub_calib_pt[r]);
+            fChain->SetBranchAddress(Form("jet_sub_%s_emcalfrac",s), jet_sub_emcalfrac[r], &b_jet_sub_emcalfrac[r]);
+            fChain->SetBranchAddress(Form("jet_sub_%s_ihcalfrac",s), jet_sub_ihcalfrac[r], &b_jet_sub_ihcalfrac[r]);
+            fChain->SetBranchAddress(Form("jet_sub_%s_ohcalfrac",s), jet_sub_ohcalfrac[r], &b_jet_sub_ohcalfrac[r]);
+            fChain->SetBranchAddress(Form("jet_sub_%s_UE_emcal",s),  jet_sub_UE_emcal[r],  &b_jet_sub_UE_emcal[r]);
+            fChain->SetBranchAddress(Form("jet_sub_%s_UE_ihcal",s),  jet_sub_UE_ihcal[r],  &b_jet_sub_UE_ihcal[r]);
+            fChain->SetBranchAddress(Form("jet_sub_%s_UE_ohcal",s),  jet_sub_UE_ohcal[r],  &b_jet_sub_UE_ohcal[r]);
+        }
+    }
 }
 
 #endif

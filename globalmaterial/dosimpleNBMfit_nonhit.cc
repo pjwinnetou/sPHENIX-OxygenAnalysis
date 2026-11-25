@@ -82,10 +82,6 @@ void dosimpleNBMfit_nonhit()
   const double sphenixposx = 0.61, sphenixposy = 0.87, sphenix_ydiff = 0.07;
   const double xpos = 0.61, ypos = 0.73, ydiff = 0.06;
 
-  // ────────────────────────────────────────────────────────────────────
-  // Build the MC MBD charge sum histogram WITHOUT the N_hit requirement,
-  // at the best MC scale factor stored in mb_mbd_scale_fit.root.
-  // ────────────────────────────────────────────────────────────────────
   const double mbd_scale = GetMbdChargeSumScaleMC();
   std::cout << "Using MC MBD charge sum scale = " << mbd_scale << std::endl;
 
@@ -96,7 +92,6 @@ void dosimpleNBMfit_nonhit()
     return;
   }
 
-  // MC tree (matches MakeBasicHistsMB) — NO weights applied here
   TFile *ftree = TFile::Open("../TTrees/MC/outtree_MB_merged.root", "READ");
   if (!ftree || ftree->IsZombie()) {
     std::cerr << "Failed to open MC TTree" << std::endl;
@@ -130,16 +125,12 @@ void dosimpleNBMfit_nonhit()
     if (i % 1000000 == 0) std::cout << "  entry " << i << " / " << nentries << std::endl;
 
     const double mbd_charge_sum = mbd_charge_south + mbd_charge_north;
-    // Match h_mbd_charge_sum_scale_12 cuts EXCEPT no nhit requirement
     if (!PassAnalysisVzCut(vz)) continue;
     if (!PassAnalysisMbdChargeSumCut(mbd_charge_sum)) continue;
 
     hMBD->Fill(mbd_charge_sum * mbd_scale);
   }
   ftree->Close();
-
-  // Reset errors to sqrt(N) before fitting for consistency with MakeBasicHistsMB output
-  // (the existing dosimpleNBMfit.cc uses default histogram errors from the unweighted-like fill).
 
   double mu    = 3.5;
   double k     = 1.5;
@@ -262,7 +253,6 @@ void dosimpleNBMfit_nonhit()
   unity->SetLineColor(kGray+2);
   unity->Draw();
 
-  // event-selection efficiency: same definition as dosimpleNBMfit.cc
   const double binWidth = hMBD->GetBinWidth(1);
   const double fitTotalTF1  = fNBD->Integral(0., fullRangeMax) / binWidth;
   const double dataTotalAll = hMBD->Integral(1, hMBD->GetNbinsX());

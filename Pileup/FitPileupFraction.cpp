@@ -17,8 +17,6 @@ Double_t gQmin = 100.;  // only fit bins with center >= gQmin
 
 void chi2fcn(Int_t &, Double_t *, Double_t &f, Double_t *par, Int_t)
 {
-    // Free yields rather than fractions: lets total normalization breathe
-    // instead of forcing f0+f1+f2=1 which absorbs bulk-shape mismatch into f1,f2.
     Double_t N0 = par[0];
     Double_t N1 = par[1];
     Double_t N2 = par[2];
@@ -35,7 +33,6 @@ void chi2fcn(Int_t &, Double_t *, Double_t &f, Double_t *par, Int_t)
                        + N1 * gh2->GetBinContent(i) / I2
                        + N2 * gh3->GetBinContent(i) / I3;
         if (model <= 0) continue;
-        // Pearson form: variance from model, behaves better in low-count tail.
         chi2 += (d - model) * (d - model) / model;
     }
     f = chi2;
@@ -64,7 +61,6 @@ void FitPileupFraction()
   double etacutbkgrm = 0.7;
   double ptcut = 10;
 
-  // --- load data ---
   TFile *fdata = TFile::Open("data_mbd_charge_sum_nocut.root");
   if (!fdata || fdata->IsZombie()) { cerr << "Failed to open data_mbd_charge_sum_nocut.root" << endl; return; }
   TH1D *hdata = (TH1D*)fdata->Get("h_mbd_charge_sum");
@@ -72,7 +68,6 @@ void FitPileupFraction()
   hdata->SetDirectory(nullptr);
   fdata->Close();
 
-  // --- load templates ---
   TFile *ftmpl = TFile::Open("out_mbdchargesum_pileup.root");
   if (!ftmpl || ftmpl->IsZombie()) { cerr << "Failed to open out_mbdchargesum_pileup.root" << endl; return; }
   TH1D *h1 = (TH1D*)ftmpl->Get("h_nopileup");
@@ -91,7 +86,6 @@ void FitPileupFraction()
   gh3   = h3;
   gN    = hdata->Integral();
 
-  // --- chi2 minimization via TMinuit: free yields (N0, N1, N2) ---
   TMinuit minuit(3);
   minuit.SetFCN(chi2fcn);
   minuit.SetPrintLevel(-1);
@@ -131,7 +125,6 @@ void FitPileupFraction()
   cout << "Triple-pileup fraction f2 = " << f2 << " +/- " << f2err << endl;
   cout << "Chi2 / NDF = " << chi2min << " / " << ndf << endl;
 
-  // --- build model histogram for plotting (use fitted yields) ---
   TH1D *hmodel = (TH1D*)hdata->Clone("hmodel");
   hmodel->Reset();
   for (Int_t i = 1; i <= hdata->GetNbinsX(); ++i) {

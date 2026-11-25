@@ -17,9 +17,6 @@
 #include "../Headers/basicplotutils.h"
 #include "../Headers/analysiscuts.h"
 
-// xJ > 0.3 variant of make_trigger_eff_hists.C with three Live-trigger
-// numerators (bits 16, 17, 18) filled in a single pass.
-
 using namespace std;
 
 namespace {
@@ -35,7 +32,7 @@ constexpr const char* kTimingShiftFitName = "f_timing_shift_dijet1";
 
 constexpr int kMaxJetBranch = 10000;
 
-constexpr float kXjCutXj04 = 0.4f;
+constexpr float kXjCutXj04 = 0.4;
 
 inline bool passes_dijet_selection_xj04(const int nJets,
                                         const float* jet_e,
@@ -89,7 +86,7 @@ struct HistSet {
     TH1D* h_e_live_lead06[kNBit][kNExcl][kNDijet]  = {};
 };
 
-constexpr float kJetEtaCutLead06 = 0.6f;
+constexpr float kJetEtaCutLead06 = 0.6;
 
 void make_hist_set(HistSet& hs)
 {
@@ -227,10 +224,10 @@ bool run_thread(const std::string& infile, const std::string& thread_outfile,
         const bool is_dijet  = passes_dijet_selection_xj04(nJetsSub, jet_sub_e, jet_sub_phi);
         const bool dip_event = is_dip_run(RunNumber);
         const int  max_excl  = dip_event ? 1 : kNExcl;
-        const float mbd_mean_time_safe = std::isfinite(mbd_mean_time) ? mbd_mean_time : -999.f;
+        const float mbd_mean_time_safe = std::isfinite(mbd_mean_time) ? mbd_mean_time : -999.;
 
         int   lead_idx_abs  = -1;
-        float lead_maxe_abs = -1.0f;
+        float lead_maxe_abs = -1.0;
         for (int j = 0; j < nJetsSub; ++j) {
             if (jet_sub_e[j] < 0) continue;
             if (jet_sub_e[j] > lead_maxe_abs) {

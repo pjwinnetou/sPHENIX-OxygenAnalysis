@@ -4,10 +4,6 @@
 #include "TH1D.h"
 #include "TSystem.h"
 
-// Auto-load libBootstrapGenerator at cling PARSE time so TH1DBootstrap / BootstrapGenerator
-// symbols are available before the rest of the macro is processed. Without this, any macro
-// that includes this header would need an explicit -e 'gSystem->Load(...)' on the root
-// command line, which is fragile.
 #ifdef __CLING__
 R__LOAD_LIBRARY(/sphenix/user/jpark4/sPHENIX_software/BootstrapGenerator/install/lib/libBootstrapGenerator.so)
 #endif

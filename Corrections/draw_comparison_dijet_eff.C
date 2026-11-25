@@ -13,6 +13,7 @@
 #include "TSystem.h"
 
 #include "../Headers/basicplotutils.h"
+#include "../Headers/jettreesetup.h"
 #include "/sphenix/user/jpark4/Utility/commonUtility.h"
 #include "/sphenix/user/jpark4/Utility/Style_jaebeom.h"
 
@@ -69,42 +70,41 @@ namespace
                              const char* out_name,
                              const std::string& emfrac_tag)
   {
+   for (int r = 0; r < kNR; ++r) {
+    const char* rs = kJetRSuffix[r];
     for (int icent = 0; icent < kNSelectionsLocal; ++icent) {
       const std::string suffix = cent_suffix_draw(icent);
 
-      TH1D* h_dijet = static_cast<TH1D*>(fin->Get(Form("%s_dijet%s", obj_base, suffix.c_str())));
-      TH1D* h_inclusive = static_cast<TH1D*>(fin->Get(Form("%s_inclusive%s", obj_base, suffix.c_str())));
+      TH1D* h_dijet = static_cast<TH1D*>(fin->Get(Form("%s_dijet%s_%s", obj_base, suffix.c_str(), rs)));
+      TH1D* h_inclusive = static_cast<TH1D*>(fin->Get(Form("%s_inclusive%s_%s", obj_base, suffix.c_str(), rs)));
       if (!h_dijet || !h_inclusive) {
-        std::cerr << "Missing histograms for " << obj_base << suffix << "\n";
+        std::cerr << "Missing histograms for " << obj_base << suffix << "_" << rs << "\n";
         continue;
       }
 
-      TH1D* h_dijet_draw = static_cast<TH1D*>(h_dijet->Clone(Form("%s_draw_dijet%s", obj_base, suffix.c_str())));
-      TH1D* h_inclusive_draw = static_cast<TH1D*>(h_inclusive->Clone(Form("%s_draw_inclusive%s", obj_base, suffix.c_str())));
-      TH1D* h_ratio = static_cast<TH1D*>(h_dijet->Clone(Form("%s_ratio%s", obj_base, suffix.c_str())));
+      TH1D* h_dijet_draw = static_cast<TH1D*>(h_dijet->Clone(Form("%s_draw_dijet%s_%s", obj_base, suffix.c_str(), rs)));
+      TH1D* h_inclusive_draw = static_cast<TH1D*>(h_inclusive->Clone(Form("%s_draw_inclusive%s_%s", obj_base, suffix.c_str(), rs)));
+      TH1D* h_ratio = static_cast<TH1D*>(h_dijet->Clone(Form("%s_ratio%s_%s", obj_base, suffix.c_str(), rs)));
       h_dijet_draw->SetDirectory(nullptr);
       h_inclusive_draw->SetDirectory(nullptr);
       h_ratio->SetDirectory(nullptr);
 
       h_ratio->Divide(h_inclusive);
 
-      // cent3 pT=33 GeV bin is a sample-overlap low-stats artifact (one heavy MC
-      // event blows up the error). Substitute the inclusive ratio at that bin
-      // for the reco efficiency only (truth diagnostic is left untouched).
-      static TH1D* s_ratio_inclusive_reco = nullptr;
+      static TH1D* s_ratio_inclusive_reco[kNR] = {nullptr};
       const bool is_reco_panel = (std::string(obj_base) == "h_efficiency_reco");
       if (is_reco_panel && icent == 0) {
-        if (s_ratio_inclusive_reco) delete s_ratio_inclusive_reco;
-        s_ratio_inclusive_reco = static_cast<TH1D*>(h_ratio->Clone("h_ratio_inclusive_reco_cache"));
-        s_ratio_inclusive_reco->SetDirectory(nullptr);
+        if (s_ratio_inclusive_reco[r]) delete s_ratio_inclusive_reco[r];
+        s_ratio_inclusive_reco[r] = static_cast<TH1D*>(h_ratio->Clone(Form("h_ratio_inclusive_reco_cache_%s", rs)));
+        s_ratio_inclusive_reco[r]->SetDirectory(nullptr);
       }
-      if (is_reco_panel && icent == 4 && s_ratio_inclusive_reco && h_ratio->GetNbinsX() >= 4) {
+      if (is_reco_panel && icent == 4 && s_ratio_inclusive_reco[r] && h_ratio->GetNbinsX() >= 4) {
         std::cout << "draw_comparison_dijet_eff: substituting cent3 pT=33 GeV bin with inclusive ratio "
-                  << "(was " << h_ratio->GetBinContent(4) << " +/- " << h_ratio->GetBinError(4)
-                  << ", new " << s_ratio_inclusive_reco->GetBinContent(4) << " +/- "
-                  << s_ratio_inclusive_reco->GetBinError(4) << ")" << std::endl;
-        h_ratio->SetBinContent(4, s_ratio_inclusive_reco->GetBinContent(4));
-        h_ratio->SetBinError(4,   s_ratio_inclusive_reco->GetBinError(4));
+                  << "(" << rs << ", was " << h_ratio->GetBinContent(4) << " +/- " << h_ratio->GetBinError(4)
+                  << ", new " << s_ratio_inclusive_reco[r]->GetBinContent(4) << " +/- "
+                  << s_ratio_inclusive_reco[r]->GetBinError(4) << ")" << std::endl;
+        h_ratio->SetBinContent(4, s_ratio_inclusive_reco[r]->GetBinContent(4));
+        h_ratio->SetBinError(4,   s_ratio_inclusive_reco[r]->GetBinError(4));
       }
 
       if (fout_ratio) {
@@ -126,9 +126,9 @@ namespace
 
       style_ratio_hist(h_ratio, x_title);
 
-      TCanvas* c = new TCanvas(Form("c_%s%s", obj_base, suffix.c_str()), "", 800, 800);
-      TPad* pad1 = new TPad(Form("pad1_%s%s", obj_base, suffix.c_str()), "", 0.0, 0.30, 1.0, 1.0);
-      TPad* pad2 = new TPad(Form("pad2_%s%s", obj_base, suffix.c_str()), "", 0.0, 0.00, 1.0, 0.30);
+      TCanvas* c = new TCanvas(Form("c_%s%s_%s", obj_base, suffix.c_str(), rs), "", 800, 800);
+      TPad* pad1 = new TPad(Form("pad1_%s%s_%s", obj_base, suffix.c_str(), rs), "", 0.0, 0.30, 1.0, 1.0);
+      TPad* pad2 = new TPad(Form("pad2_%s%s_%s", obj_base, suffix.c_str(), rs), "", 0.0, 0.00, 1.0, 0.30);
 
       pad1->SetBottomMargin(0.02);
       pad1->SetLeftMargin(0.14);
@@ -160,6 +160,7 @@ namespace
       drawText("Pythia+Hijing", 0.66, 0.73, 1, 21);
       drawText("|#eta| < 0.7", 0.66, 0.67, 1, 19);
       drawText(cent_label_draw(icent).c_str(), 0.66, 0.61, 1, 19);
+      drawText(Form("R = %.1f", kJetR[r]), 0.66, 0.55, 1, 19);
 
       pad2->cd();
       h_ratio->Draw("EP");
@@ -169,7 +170,7 @@ namespace
       line->SetLineColor(kGray + 2);
       line->Draw("same");
 
-      c->SaveAs(Form("plots/%s%s%s.pdf", out_name, emfrac_tag.c_str(), suffix.c_str()));
+      c->SaveAs(Form("plots/%s%s%s_%s.pdf", out_name, emfrac_tag.c_str(), suffix.c_str(), rs));
 
       delete line;
       delete leg;
@@ -180,6 +181,7 @@ namespace
       delete h_inclusive_draw;
       delete h_dijet_draw;
     }
+   }
   }
 }
 

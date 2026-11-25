@@ -1,25 +1,3 @@
-// fit_rcp_020_covmat.cc
-//
-// Symmetric-covariance shortcut with D'Agostini iterative fix:
-// fit R_CP (0-20% / 60-80%) to pol0 and pol1 using one symmetrized
-// systematic covariance V_sym = 0.5 * (Cov+ + Cov-) instead of nuisance
-// parameters.  Compare against the NP method in fit_rcp_020.cc.
-//
-// chi^2 = Delta^T V_total^{-1} Delta
-//   Delta_i  = data_i - f(pT_i)
-//   V_total  = V_stat + V_sys
-//   V_stat   = diag(sigma_stat_i^2)
-//   V_sys(i,j) = 0.5 * ( Cov+(i,j) + Cov-(i,j) ) * mu_i * mu_j
-//
-// D'Agostini iteration: scale relative covariance by mu_i * mu_j (the
-// current model prediction) instead of data_i * data_j.  Removes the
-// Peelle's Pertinent Puzzle bias that pulls the fit outside the data
-// range when correlated systematics are present.  Iterate until the
-// fitted parameters stabilize.
-//
-// Refs:
-//   D'Agostini, NIM A346 (1994) 306  (covariance + Peelle's puzzle)
-//   ATLAS+CMS top combination, arXiv:2205.13830  (symmetrize+correlate)
 
 #include <iostream>
 #include <string>

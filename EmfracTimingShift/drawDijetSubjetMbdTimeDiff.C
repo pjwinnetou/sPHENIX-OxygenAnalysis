@@ -40,12 +40,9 @@ constexpr double kEtaCutTight = 0.2;
 constexpr double kDEtaSplit = 0.2;
 constexpr double kEtaLeadSubleadCut = 0.2;
 
-// v2 dEta binning for Δt overlay: [0,0.1), [0.1,0.3), [0.3, ∞)
 constexpr double kDEtaV2Lo = 0.1;
 constexpr double kDEtaV2Hi = 0.3;
 
-// Dashed cut-line position for Δt plots (per-event lead - sublead difference).
-// The per-subjet |t|<2 ns cut is given by kSubJetMbdTimeCut (in Headers/basicplotutils.h).
 constexpr double kDtCutLine = 3.0;
 
 double *get_ptbins(bool isMB)
@@ -87,7 +84,7 @@ int find_timing_ptbin(double pt, bool isMB)
   return -1;
 }
 
-std::unique_ptr<TF1> load_timing_correction_fit(bool isMB)
+std::unique_ptr<TF1> load_timing_correction_fit(bool isMB, int r)
 {
   const std::string path = get_correction_root_path(isMB);
   std::unique_ptr<TFile> fin(TFile::Open(path.c_str(), "READ"));
@@ -95,25 +92,24 @@ std::unique_ptr<TF1> load_timing_correction_fit(bool isMB)
     std::cerr << "Cannot open correction file: " << path << std::endl;
     return nullptr;
   }
-  TF1 *fit = dynamic_cast<TF1 *>(fin->Get("f_timing_shift_dijet1"));
+  const char *rs = kJetRSuffix[r];
+  TF1 *fit = dynamic_cast<TF1 *>(fin->Get(Form("f_timing_shift_dijet1_%s", rs)));
   if (!fit) {
-    std::cerr << "Cannot find f_timing_shift_dijet1 in " << path << std::endl;
+    std::cerr << "Cannot find f_timing_shift_dijet1_" << rs << " in " << path << std::endl;
     return nullptr;
   }
-  std::unique_ptr<TF1> clone(static_cast<TF1 *>(fit->Clone("f_timing_shift_dijet1_loaded")));
+  std::unique_ptr<TF1> clone(static_cast<TF1 *>(fit->Clone(Form("f_timing_shift_dijet1_%s_loaded", rs))));
   return clone;
 }
 
-// Match (eta, phi) of leading/subleading subjet to the jet_sub_* array
-// to recover its emcalfrac. Returns -1 if no match.
-int find_jet_sub_index(double target_eta, double target_phi)
+int find_jet_sub_index(int r, double target_eta, double target_phi)
 {
   constexpr double kTol = 1e-3;
   int best = -1;
   double best_dr2 = kTol * kTol;
-  for (int j = 0; j < nJetsSub; ++j) {
-    const double deta = jet_sub_eta[j] - target_eta;
-    double dphi = jet_sub_phi[j] - target_phi;
+  for (int j = 0; j < nJetsSub[r]; ++j) {
+    const double deta = jet_sub_eta[r][j] - target_eta;
+    double dphi = jet_sub_phi[r][j] - target_phi;
     if (dphi >  M_PI) dphi -= 2.0 * M_PI;
     if (dphi < -M_PI) dphi += 2.0 * M_PI;
     const double dr2 = deta * deta + dphi * dphi;
@@ -129,19 +125,13 @@ void setup_tree(TTree *tree)
 {
   jettreesetup(tree, false);
   tree->SetBranchStatus("*", 0);
-  const std::vector<const char *> needed = {
+  const std::vector<const char *> common = {
       "vz",
+      "centbin",
       "mbd_charge_sum",
       "mbd_nhits_south",
       "mbd_nhits_north",
       "mbd_mean_time",
-      "nJets",
-      "nJetsSub",
-      "jet_sub_eta",
-      "jet_sub_phi",
-      "jet_sub_calib_pt",
-      "jet_sub_emcalfrac",
-      "jet_sub_mbd_time",
       "isdijet",
       "leading_subjet_eta",
       "leading_subjet_phi",
@@ -151,14 +141,28 @@ void setup_tree(TTree *tree)
       "subleading_subjet_phi",
       "subleading_subjet_mbd_time",
       "subleading_subjet_pt_calib"};
-  for (const char *b : needed) {
+  for (const char *b : common) {
     if (tree->GetBranch(b)) tree->SetBranchStatus(b, 1);
+  }
+  for (int r = 0; r < kNR; ++r) {
+    const char *s = kJetRSuffix[r];
+    const std::vector<const char *> per_r = {
+        Form("nJetsSub_%s", s),
+        Form("jet_sub_%s_eta", s),
+        Form("jet_sub_%s_phi", s),
+        Form("jet_sub_%s_calib_pt", s),
+        Form("jet_sub_%s_emcalfrac", s),
+        Form("jet_sub_%s_mbd_time", s)};
+    for (const char *b : per_r) {
+      if (tree->GetBranch(b)) tree->SetBranchStatus(b, 1);
+    }
   }
 }
 
 void draw_dt_plots(std::vector<std::vector<std::unique_ptr<TH1D>>> &h_dt,
                    const std::vector<std::vector<long>> &n_filled,
                    bool isMB,
+                   int r,
                    bool logy = false)
 {
   const double *ptbins = get_ptbins(isMB);
@@ -177,8 +181,8 @@ void draw_dt_plots(std::vector<std::vector<std::unique_ptr<TH1D>>> &h_dt,
     if (ymax <= 0.0) continue;
 
     const std::string cname =
-        Form("c_dijet1_subjet_dt_pt%d_isMB%d%s", ip, isMB ? 1 : 0,
-             logy ? "_logy" : "");
+        Form("c_dijet1_subjet_dt_pt%d_isMB%d%s_%s", ip, isMB ? 1 : 0,
+             logy ? "_logy" : "", kJetRSuffix[r]);
     TCanvas canvas(cname.c_str(), "", 760, 620);
     canvas.cd();
     canvas.SetTicks(1, 1);
@@ -191,8 +195,8 @@ void draw_dt_plots(std::vector<std::vector<std::unique_ptr<TH1D>>> &h_dt,
     const double ymin_plot = logy ? 1e-8 : 0.0;
     const double ymax_plot = logy ? 50.0 * ymax : 1.30 * ymax;
 
-    TH1D *frame = new TH1D(Form("h_dt_frame_pt%d_isMB%d%s", ip, isMB ? 1 : 0,
-                                logy ? "_logy" : ""),
+    TH1D *frame = new TH1D(Form("h_dt_frame_pt%d_isMB%d%s_%s", ip, isMB ? 1 : 0,
+                                logy ? "_logy" : "", kJetRSuffix[r]),
                            "", 100, kDtMin, kDtMax);
     frame->SetDirectory(nullptr);
     frame->SetStats(0);
@@ -236,13 +240,15 @@ void draw_dt_plots(std::vector<std::vector<std::unique_ptr<TH1D>>> &h_dt,
     drawText("#bf{#it{sPHENIX}} Internal", xpos, ypos, 1, 18);
     drawText("O+O #kern[-0.34]{#sqrt{s_{NN}}} = 200 GeV", xpos, ypos - ydiff, 1, 18);
     drawText("|v_{z}| < 60 cm",       xpos, ypos - 2 * ydiff, 1, 14);
-    drawText(Form("|#eta^{jet}| < %.1f", jet_eta_cut), xpos, ypos - 3 * ydiff, 1, 14);
+    drawText(Form("|#eta^{jet}| < %.1f", jet_eta_cut_r[r]), xpos, ypos - 3 * ydiff, 1, 14);
     drawText("dijet1 selection",      xpos, ypos - 4 * ydiff, 1, 14);
     drawText("t^{corr} applied",      xpos, ypos - 5 * ydiff, 1, 14);
     drawText(Form("%.0f < p_{T}^{lead jet} < %.0f GeV", ptbins[ip], ptbins[ip + 1]),
              xpos, ypos - 6 * ydiff, 1, 14);
     drawText(Form("Trigger: %s", get_trigger_string(isMB).c_str()),
              xpos, ypos - 7 * ydiff, 1, 14);
+    drawText(Form("anti-k_{T} R = %.1f", kJetR[r]),
+             xpos, ypos - 8 * ydiff, 1, 14);
 
     canvas.SaveAs(Form("%s/%s.pdf", plot_dir.c_str(), cname.c_str()));
     delete frame;
@@ -252,6 +258,7 @@ void draw_dt_plots(std::vector<std::vector<std::unique_ptr<TH1D>>> &h_dt,
 void draw_t_plots(std::vector<std::vector<std::unique_ptr<TH1D>>> &h_t,
                   const std::vector<std::vector<long>> &n_filled,
                   bool isMB,
+                  int r,
                   bool logy = false,
                   bool mbd_cut = false)
 {
@@ -273,8 +280,8 @@ void draw_t_plots(std::vector<std::vector<std::unique_ptr<TH1D>>> &h_t,
     if (ymax <= 0.0) continue;
 
     const std::string cname =
-        Form("c_dijet1_subjet_t_pt%d_isMB%d%s%s", ip, isMB ? 1 : 0,
-             cut_tag.c_str(), logy ? "_logy" : "");
+        Form("c_dijet1_subjet_t_pt%d_isMB%d%s%s_%s", ip, isMB ? 1 : 0,
+             cut_tag.c_str(), logy ? "_logy" : "", kJetRSuffix[r]);
     TCanvas canvas(cname.c_str(), "", 760, 620);
     canvas.cd();
     canvas.SetTicks(1, 1);
@@ -287,8 +294,8 @@ void draw_t_plots(std::vector<std::vector<std::unique_ptr<TH1D>>> &h_t,
     const double ymin_plot = logy ? 1e-8 : 0.0;
     const double ymax_plot = logy ? 50.0 * ymax : 1.30 * ymax;
 
-    TH1D *frame = new TH1D(Form("h_t_frame_pt%d_isMB%d%s%s", ip, isMB ? 1 : 0,
-                                cut_tag.c_str(), logy ? "_logy" : ""),
+    TH1D *frame = new TH1D(Form("h_t_frame_pt%d_isMB%d%s%s_%s", ip, isMB ? 1 : 0,
+                                cut_tag.c_str(), logy ? "_logy" : "", kJetRSuffix[r]),
                            "", 100, kTMin, kTMax);
     frame->SetDirectory(nullptr);
     frame->SetStats(0);
@@ -320,8 +327,6 @@ void draw_t_plots(std::vector<std::vector<std::unique_ptr<TH1D>>> &h_t,
     }
     leg.Draw();
 
-    // Second legend: fraction of jets within |t^{corr}| < kSubJetMbdTimeCut.
-    // h_t[ic][ip] are already normalized to unit area by this point.
     TLegend leg_frac(0.16, 0.36, 0.46, 0.60);
     leg_frac.SetBorderSize(0);
     leg_frac.SetFillStyle(0);
@@ -351,16 +356,18 @@ void draw_t_plots(std::vector<std::vector<std::unique_ptr<TH1D>>> &h_t,
     drawText("#bf{#it{sPHENIX}} Internal", xpos, ypos, 1, 18);
     drawText("O+O #kern[-0.34]{#sqrt{s_{NN}}} = 200 GeV", xpos, ypos - ydiff, 1, 18);
     drawText("|v_{z}| < 60 cm",       xpos, ypos - 2 * ydiff, 1, 14);
-    drawText(Form("|#eta^{jet}| < %.1f", jet_eta_cut), xpos, ypos - 3 * ydiff, 1, 14);
+    drawText(Form("|#eta^{jet}| < %.1f", jet_eta_cut_r[r]), xpos, ypos - 3 * ydiff, 1, 14);
     drawText("dijet1 selection",      xpos, ypos - 4 * ydiff, 1, 14);
     drawText("t^{corr} applied",      xpos, ypos - 5 * ydiff, 1, 14);
     drawText(Form("%.0f < p_{T}^{lead jet} < %.0f GeV", ptbins[ip], ptbins[ip + 1]),
              xpos, ypos - 6 * ydiff, 1, 14);
     drawText(Form("Trigger: %s", get_trigger_string(isMB).c_str()),
              xpos, ypos - 7 * ydiff, 1, 14);
+    drawText(Form("anti-k_{T} R = %.1f", kJetR[r]),
+             xpos, ypos - 8 * ydiff, 1, 14);
     if (mbd_cut) {
       drawText(Form("|#LT t_{MBD} #GT| < %.0f ns", kMbdMeanTimeCut),
-               xpos, ypos - 8 * ydiff, kAzure + 2, 14);
+               xpos, ypos - 9 * ydiff, kAzure + 2, 14);
     }
 
     canvas.SaveAs(Form("%s/%s.pdf", plot_dir.c_str(), cname.c_str()));
@@ -371,6 +378,7 @@ void draw_t_plots(std::vector<std::vector<std::unique_ptr<TH1D>>> &h_t,
 void draw_inclusive_plot(std::vector<std::unique_ptr<TH1D>> &h,
                          const std::vector<long> &n_filled,
                          bool isMB,
+                         int r,
                          bool is_dt,
                          bool logy = false,
                          bool mbd_cut = false)
@@ -390,8 +398,8 @@ void draw_inclusive_plot(std::vector<std::unique_ptr<TH1D>> &h,
 
   const char *var = is_dt ? "dt" : "t";
   const std::string cname =
-      Form("c_dijet1_subjet_%s_ptincl_isMB%d%s%s", var, isMB ? 1 : 0,
-           cut_tag.c_str(), logy ? "_logy" : "");
+      Form("c_dijet1_subjet_%s_ptincl_isMB%d%s%s_%s", var, isMB ? 1 : 0,
+           cut_tag.c_str(), logy ? "_logy" : "", kJetRSuffix[r]);
   TCanvas canvas(cname.c_str(), "", 760, 620);
   canvas.cd();
   canvas.SetTicks(1, 1);
@@ -406,8 +414,8 @@ void draw_inclusive_plot(std::vector<std::unique_ptr<TH1D>> &h,
 
   const double xmin = is_dt ? kDtMin : kTMin;
   const double xmax = is_dt ? kDtMax : kTMax;
-  TH1D *frame = new TH1D(Form("h_%s_frame_ptincl_isMB%d%s%s", var, isMB ? 1 : 0,
-                              cut_tag.c_str(), logy ? "_logy" : ""),
+  TH1D *frame = new TH1D(Form("h_%s_frame_ptincl_isMB%d%s%s_%s", var, isMB ? 1 : 0,
+                              cut_tag.c_str(), logy ? "_logy" : "", kJetRSuffix[r]),
                          "", 100, xmin, xmax);
   frame->SetDirectory(nullptr);
   frame->SetStats(0);
@@ -442,8 +450,6 @@ void draw_inclusive_plot(std::vector<std::unique_ptr<TH1D>> &h,
   }
   leg.Draw();
 
-  // Second legend: fraction of jets within |t^{corr}| < kSubJetMbdTimeCut.
-  // h[ic] are already normalized to unit area by this point.
   if (!is_dt) {
     TLegend *leg_frac = new TLegend(0.16, 0.36, 0.46, 0.60);
     leg_frac->SetBorderSize(0);
@@ -476,16 +482,18 @@ void draw_inclusive_plot(std::vector<std::unique_ptr<TH1D>> &h,
   drawText("#bf{#it{sPHENIX}} Internal", xpos, ypos, 1, 18);
   drawText("O+O #kern[-0.34]{#sqrt{s_{NN}}} = 200 GeV", xpos, ypos - ydiff, 1, 18);
   drawText("|v_{z}| < 60 cm",       xpos, ypos - 2 * ydiff, 1, 14);
-  drawText(Form("|#eta^{jet}| < %.1f", jet_eta_cut), xpos, ypos - 3 * ydiff, 1, 14);
+  drawText(Form("|#eta^{jet}| < %.1f", jet_eta_cut_r[r]), xpos, ypos - 3 * ydiff, 1, 14);
   drawText("dijet1 selection",      xpos, ypos - 4 * ydiff, 1, 14);
   drawText("t^{corr} applied",      xpos, ypos - 5 * ydiff, 1, 14);
   drawText(Form("p_{T}^{jet} > %.0f GeV", kInclusivePtCut),
            xpos, ypos - 6 * ydiff, 1, 14);
   drawText(Form("Trigger: %s", get_trigger_string(isMB).c_str()),
            xpos, ypos - 7 * ydiff, 1, 14);
+  drawText(Form("anti-k_{T} R = %.1f", kJetR[r]),
+           xpos, ypos - 8 * ydiff, 1, 14);
   if (mbd_cut) {
     drawText(Form("|#LT t_{MBD} #GT| < %.0f ns", kMbdMeanTimeCut),
-             xpos, ypos - 8 * ydiff, kAzure + 2, 14);
+             xpos, ypos - 9 * ydiff, kAzure + 2, 14);
   }
 
   canvas.SaveAs(Form("%s/%s.pdf", plot_dir.c_str(), cname.c_str()));
@@ -496,19 +504,20 @@ void draw_mbdcut_overlay_allcent(
     std::vector<std::unique_ptr<TH1D>> &h_incl_per_cent,
     std::vector<std::unique_ptr<TH1D>> &h_mbdcut_incl_per_cent,
     TH1D *h_mbdcut1ns_incl_allcent,
-    bool isMB)
+    bool isMB,
+    int r)
 {
   const std::string plot_dir = get_plot_dir(isMB);
   gSystem->mkdir(plot_dir.c_str(), true);
 
   // Sum centrality bins for the no-cut and 3 ns variants
   std::unique_ptr<TH1D> h_nocut(new TH1D(
-      Form("h_t_nocut_dijet1_ptincl_allcent_isMB%d", isMB ? 1 : 0),
+      Form("h_t_nocut_dijet1_ptincl_allcent_isMB%d_%s", isMB ? 1 : 0, kJetRSuffix[r]),
       "", kNTBins, kTMin, kTMax));
   h_nocut->SetDirectory(nullptr);
   h_nocut->Sumw2();
   std::unique_ptr<TH1D> h_3ns(new TH1D(
-      Form("h_t_mbdcut3ns_dijet1_ptincl_allcent_isMB%d", isMB ? 1 : 0),
+      Form("h_t_mbdcut3ns_dijet1_ptincl_allcent_isMB%d_%s", isMB ? 1 : 0, kJetRSuffix[r]),
       "", kNTBins, kTMin, kTMax));
   h_3ns->SetDirectory(nullptr);
   h_3ns->Sumw2();
@@ -549,8 +558,8 @@ void draw_mbdcut_overlay_allcent(
   const double ymax_plot = 50.0 * ymax;
 
   const std::string cname =
-      Form("c_dijet1_subjet_t_ptincl_allcent_mbdmeancut_overlay_isMB%d_logy",
-           isMB ? 1 : 0);
+      Form("c_dijet1_subjet_t_ptincl_allcent_mbdmeancut_overlay_isMB%d_logy_%s",
+           isMB ? 1 : 0, kJetRSuffix[r]);
   TCanvas canvas(cname.c_str(), "", 760, 620);
   canvas.cd();
   canvas.SetTicks(1, 1);
@@ -561,7 +570,7 @@ void draw_mbdcut_overlay_allcent(
   canvas.SetLogy();
 
   TH1D *frame = new TH1D(
-      Form("h_t_overlay_frame_isMB%d", isMB ? 1 : 0),
+      Form("h_t_overlay_frame_isMB%d_%s", isMB ? 1 : 0, kJetRSuffix[r]),
       "", 100, kTMin, kTMax);
   frame->SetDirectory(nullptr);
   frame->SetStats(0);
@@ -610,7 +619,7 @@ void draw_mbdcut_overlay_allcent(
   drawText("#bf{#it{sPHENIX}} Internal", xpos, ypos, 1, 18);
   drawText("O+O #kern[-0.34]{#sqrt{s_{NN}}} = 200 GeV", xpos, ypos - ydiff, 1, 18);
   drawText("|v_{z}| < 60 cm",       xpos, ypos - 2 * ydiff, 1, 14);
-  drawText(Form("|#eta^{jet}| < %.1f", jet_eta_cut), xpos, ypos - 3 * ydiff, 1, 14);
+  drawText(Form("|#eta^{jet}| < %.1f", jet_eta_cut_r[r]), xpos, ypos - 3 * ydiff, 1, 14);
   drawText("dijet1 selection",      xpos, ypos - 4 * ydiff, 1, 14);
   drawText("t^{corr} applied",      xpos, ypos - 5 * ydiff, 1, 14);
   drawText(Form("p_{T}^{jet} > %.0f GeV", kInclusivePtCut),
@@ -618,6 +627,8 @@ void draw_mbdcut_overlay_allcent(
   drawText("Cent. 0-100%",          xpos, ypos - 7 * ydiff, 1, 14);
   drawText(Form("Trigger: %s", get_trigger_string(isMB).c_str()),
            xpos, ypos - 8 * ydiff, 1, 14);
+  drawText(Form("anti-k_{T} R = %.1f", kJetR[r]),
+           xpos, ypos - 9 * ydiff, 1, 14);
 
   canvas.SaveAs(Form("%s/%s.pdf", plot_dir.c_str(), cname.c_str()));
   delete frame;
@@ -627,14 +638,14 @@ void draw_vzetacut_overlay_allcent(
     std::vector<std::unique_ptr<TH1D>> &h_incl_per_cent,
     TH1D *h_vzcut_incl_allcent,
     TH1D *h_vzetacut_incl_allcent,
-    bool isMB)
+    bool isMB,
+    int r)
 {
   const std::string plot_dir = get_plot_dir(isMB);
   gSystem->mkdir(plot_dir.c_str(), true);
 
-  // Sum centralities for the nominal (no extra vz/eta cut beyond analysis)
   std::unique_ptr<TH1D> h_nom(new TH1D(
-      Form("h_t_nom_dijet1_ptincl_allcent_isMB%d_for_vzetacut", isMB ? 1 : 0),
+      Form("h_t_nom_dijet1_ptincl_allcent_isMB%d_for_vzetacut_%s", isMB ? 1 : 0, kJetRSuffix[r]),
       "", kNTBins, kTMin, kTMax));
   h_nom->SetDirectory(nullptr);
   h_nom->Sumw2();
@@ -674,8 +685,8 @@ void draw_vzetacut_overlay_allcent(
   const double ymax_plot = 50.0 * ymax;
 
   const std::string cname =
-      Form("c_dijet1_subjet_t_ptincl_allcent_vzetacut_overlay_isMB%d_logy",
-           isMB ? 1 : 0);
+      Form("c_dijet1_subjet_t_ptincl_allcent_vzetacut_overlay_isMB%d_logy_%s",
+           isMB ? 1 : 0, kJetRSuffix[r]);
   TCanvas canvas(cname.c_str(), "", 760, 620);
   canvas.cd();
   canvas.SetTicks(1, 1);
@@ -686,7 +697,7 @@ void draw_vzetacut_overlay_allcent(
   canvas.SetLogy();
 
   TH1D *frame = new TH1D(
-      Form("h_t_vzetacut_overlay_frame_isMB%d", isMB ? 1 : 0),
+      Form("h_t_vzetacut_overlay_frame_isMB%d_%s", isMB ? 1 : 0, kJetRSuffix[r]),
       "", 100, kTMin, kTMax);
   frame->SetDirectory(nullptr);
   frame->SetStats(0);
@@ -715,7 +726,7 @@ void draw_vzetacut_overlay_allcent(
   leg.SetTextSize(0.028);
   leg.AddEntry(h_nom.get(),
                Form("nominal (|v_{z}|<60 cm, |#eta^{jet}|<%.1f)  (N=%ld, |t|<2 ns: %.1f%%)",
-                    jet_eta_cut, n_nom, 100.0 * f_nom), "l");
+                    jet_eta_cut_r[r], n_nom, 100.0 * f_nom), "l");
   leg.AddEntry(h_vzcut_incl_allcent,
                Form("|v_{z}| < %.0f cm  (N=%ld, |t|<2 ns: %.1f%%)",
                     kVzCutTight, n_vzcut, 100.0 * f_vzcut), "l");
@@ -742,6 +753,8 @@ void draw_vzetacut_overlay_allcent(
   drawText("Cent. 0-100%",          xpos, ypos - 5 * ydiff, 1, 14);
   drawText(Form("Trigger: %s", get_trigger_string(isMB).c_str()),
            xpos, ypos - 6 * ydiff, 1, 14);
+  drawText(Form("anti-k_{T} R = %.1f", kJetR[r]),
+           xpos, ypos - 7 * ydiff, 1, 14);
 
   canvas.SaveAs(Form("%s/%s.pdf", plot_dir.c_str(), cname.c_str()));
   delete frame;
@@ -753,6 +766,7 @@ void draw_dEta_overlay_allcent(
     TH1D *h_dEta_gt03,
     TH1D *h_dEta_lt03_etaboth,
     bool isMB,
+    int r,
     bool is_dt = false)
 {
   const std::string plot_dir = get_plot_dir(isMB);
@@ -801,8 +815,8 @@ void draw_dEta_overlay_allcent(
 
   const char *var = is_dt ? "dt" : "t";
   const std::string cname =
-      Form("c_dijet1_subjet_%s_ptincl_allcent_dEta_overlay_isMB%d_logy",
-           var, isMB ? 1 : 0);
+      Form("c_dijet1_subjet_%s_ptincl_allcent_dEta_overlay_isMB%d_logy_%s",
+           var, isMB ? 1 : 0, kJetRSuffix[r]);
   TCanvas canvas(cname.c_str(), "", 760, 620);
   canvas.cd();
   canvas.SetTicks(1, 1);
@@ -815,7 +829,7 @@ void draw_dEta_overlay_allcent(
   const double xmin = is_dt ? kDtMin : kTMin;
   const double xmax = is_dt ? kDtMax : kTMax;
   TH1D *frame = new TH1D(
-      Form("h_%s_dEta_overlay_frame_isMB%d", var, isMB ? 1 : 0),
+      Form("h_%s_dEta_overlay_frame_isMB%d_%s", var, isMB ? 1 : 0, kJetRSuffix[r]),
       "", 100, xmin, xmax);
   frame->SetDirectory(nullptr);
   frame->SetStats(0);
@@ -873,7 +887,7 @@ void draw_dEta_overlay_allcent(
   drawText("#bf{#it{sPHENIX}} Internal", xpos, ypos, 1, 18);
   drawText("O+O #kern[-0.34]{#sqrt{s_{NN}}} = 200 GeV", xpos, ypos - ydiff, 1, 18);
   drawText("|v_{z}| < 60 cm",       xpos, ypos - 2 * ydiff, 1, 14);
-  drawText(Form("|#eta^{jet}| < %.1f", jet_eta_cut), xpos, ypos - 3 * ydiff, 1, 14);
+  drawText(Form("|#eta^{jet}| < %.1f", jet_eta_cut_r[r]), xpos, ypos - 3 * ydiff, 1, 14);
   drawText("dijet1 selection",      xpos, ypos - 4 * ydiff, 1, 14);
   drawText("t^{corr} applied",      xpos, ypos - 5 * ydiff, 1, 14);
   drawText(Form("p_{T}^{lead jet} > %.0f GeV", kInclusivePtCut),
@@ -881,6 +895,8 @@ void draw_dEta_overlay_allcent(
   drawText("Cent. 0-100%",          xpos, ypos - 7 * ydiff, 1, 14);
   drawText(Form("Trigger: %s", get_trigger_string(isMB).c_str()),
            xpos, ypos - 8 * ydiff, 1, 14);
+  drawText(Form("anti-k_{T} R = %.1f", kJetR[r]),
+           xpos, ypos - 9 * ydiff, 1, 14);
 
   canvas.SaveAs(Form("%s/%s.pdf", plot_dir.c_str(), cname.c_str()));
   delete frame;
@@ -891,7 +907,8 @@ void draw_dEta_overlay_v2_dt_allcent(
     TH1D *h_lt01,
     TH1D *h_01to03,
     TH1D *h_gt03,
-    bool isMB)
+    bool isMB,
+    int r)
 {
   const std::string plot_dir = get_plot_dir(isMB);
   gSystem->mkdir(plot_dir.c_str(), true);
@@ -934,8 +951,8 @@ void draw_dEta_overlay_v2_dt_allcent(
   const double ymax_plot = 50.0 * ymax;
 
   const std::string cname =
-      Form("c_dijet1_subjet_dt_ptincl_allcent_dEta_overlay_v2_isMB%d_logy",
-           isMB ? 1 : 0);
+      Form("c_dijet1_subjet_dt_ptincl_allcent_dEta_overlay_v2_isMB%d_logy_%s",
+           isMB ? 1 : 0, kJetRSuffix[r]);
   TCanvas canvas(cname.c_str(), "", 760, 620);
   canvas.cd();
   canvas.SetTicks(1, 1);
@@ -946,7 +963,7 @@ void draw_dEta_overlay_v2_dt_allcent(
   canvas.SetLogy();
 
   TH1D *frame = new TH1D(
-      Form("h_dt_dEta_v2_overlay_frame_isMB%d", isMB ? 1 : 0),
+      Form("h_dt_dEta_v2_overlay_frame_isMB%d_%s", isMB ? 1 : 0, kJetRSuffix[r]),
       "", 100, kDtMin, kDtMax);
   frame->SetDirectory(nullptr);
   frame->SetStats(0);
@@ -1002,7 +1019,7 @@ void draw_dEta_overlay_v2_dt_allcent(
   drawText("#bf{#it{sPHENIX}} Internal", xpos, ypos, 1, 18);
   drawText("O+O #kern[-0.34]{#sqrt{s_{NN}}} = 200 GeV", xpos, ypos - ydiff, 1, 18);
   drawText("|v_{z}| < 60 cm",       xpos, ypos - 2 * ydiff, 1, 14);
-  drawText(Form("|#eta^{jet}| < %.1f", jet_eta_cut), xpos, ypos - 3 * ydiff, 1, 14);
+  drawText(Form("|#eta^{jet}| < %.1f", jet_eta_cut_r[r]), xpos, ypos - 3 * ydiff, 1, 14);
   drawText("dijet1 selection",      xpos, ypos - 4 * ydiff, 1, 14);
   drawText("t^{corr} applied",      xpos, ypos - 5 * ydiff, 1, 14);
   drawText(Form("p_{T}^{lead jet} > %.0f GeV", kInclusivePtCut),
@@ -1010,6 +1027,8 @@ void draw_dEta_overlay_v2_dt_allcent(
   drawText("Cent. 0-100%",          xpos, ypos - 7 * ydiff, 1, 14);
   drawText(Form("Trigger: %s", get_trigger_string(isMB).c_str()),
            xpos, ypos - 8 * ydiff, 1, 14);
+  drawText(Form("anti-k_{T} R = %.1f", kJetR[r]),
+           xpos, ypos - 9 * ydiff, 1, 14);
 
   canvas.SaveAs(Form("%s/%s.pdf", plot_dir.c_str(), cname.c_str()));
   delete frame;
@@ -1018,6 +1037,7 @@ void draw_dEta_overlay_v2_dt_allcent(
 void draw_inclusive_fit_per_centrality(std::vector<std::unique_ptr<TH1D>> &h,
                                        const std::vector<long> &n_filled,
                                        bool isMB,
+                                       int r,
                                        bool is_dt)
 {
   const std::string plot_dir = get_plot_dir(isMB);
@@ -1032,8 +1052,8 @@ void draw_inclusive_fit_per_centrality(std::vector<std::unique_ptr<TH1D>> &h,
 
     const double fit_range = is_dt ? 8.0 : 5.0;
     const std::string fit_name =
-        Form("f_gaus_%s_ptincl_cent%d_isMB%d",
-             is_dt ? "dt" : "t", ic, isMB ? 1 : 0);
+        Form("f_gaus_%s_ptincl_cent%d_isMB%d_%s",
+             is_dt ? "dt" : "t", ic, isMB ? 1 : 0, kJetRSuffix[r]);
     TF1 fit(fit_name.c_str(), "gaus", -fit_range, fit_range);
     fit.SetParameters(ymax, 0.0, is_dt ? 2.0 : 1.5);
     hh->Fit(&fit, "QRN0");
@@ -1045,8 +1065,8 @@ void draw_inclusive_fit_per_centrality(std::vector<std::unique_ptr<TH1D>> &h,
 
     const char *var = is_dt ? "dt" : "t";
     const std::string cname =
-        Form("c_dijet1_subjet_%s_ptincl_cent%d_isMB%d_gausfit",
-             var, ic, isMB ? 1 : 0);
+        Form("c_dijet1_subjet_%s_ptincl_cent%d_isMB%d_gausfit_%s",
+             var, ic, isMB ? 1 : 0, kJetRSuffix[r]);
     TCanvas canvas(cname.c_str(), "", 760, 620);
     canvas.cd();
     canvas.SetTicks(1, 1);
@@ -1062,7 +1082,7 @@ void draw_inclusive_fit_per_centrality(std::vector<std::unique_ptr<TH1D>> &h,
     const double xmin = is_dt ? kDtMin : kTMin;
     const double xmax = is_dt ? kDtMax : kTMax;
     TH1D *frame = new TH1D(
-        Form("h_%s_fitframe_ptincl_cent%d_isMB%d", var, ic, isMB ? 1 : 0),
+        Form("h_%s_fitframe_ptincl_cent%d_isMB%d_%s", var, ic, isMB ? 1 : 0, kJetRSuffix[r]),
         "", 100, xmin, xmax);
     frame->SetDirectory(nullptr);
     frame->SetStats(0);
@@ -1113,7 +1133,7 @@ void draw_inclusive_fit_per_centrality(std::vector<std::unique_ptr<TH1D>> &h,
     drawText("#bf{#it{sPHENIX}} Internal", xpos, ypos, 1, 18);
     drawText("O+O #kern[-0.34]{#sqrt{s_{NN}}} = 200 GeV", xpos, ypos - ydiff, 1, 18);
     drawText("|v_{z}| < 60 cm",       xpos, ypos - 2 * ydiff, 1, 14);
-    drawText(Form("|#eta^{jet}| < %.1f", jet_eta_cut), xpos, ypos - 3 * ydiff, 1, 14);
+    drawText(Form("|#eta^{jet}| < %.1f", jet_eta_cut_r[r]), xpos, ypos - 3 * ydiff, 1, 14);
     drawText("dijet1 selection",      xpos, ypos - 4 * ydiff, 1, 14);
     drawText("t^{corr} applied",      xpos, ypos - 5 * ydiff, 1, 14);
     drawText(Form("p_{T}^{jet} > %.0f GeV", kInclusivePtCut),
@@ -1122,10 +1142,12 @@ void draw_inclusive_fit_per_centrality(std::vector<std::unique_ptr<TH1D>> &h,
              xpos, ypos - 7 * ydiff, 1, 14);
     drawText(Form("Trigger: %s", get_trigger_string(isMB).c_str()),
              xpos, ypos - 8 * ydiff, 1, 14);
+    drawText(Form("anti-k_{T} R = %.1f", kJetR[r]),
+             xpos, ypos - 9 * ydiff, 1, 14);
     drawText(Form("#mu = %.3f #pm %.3f ns", mu, mu_err),
-             xpos, ypos - 9 * ydiff, kRed + 1, 14);
-    drawText(Form("#sigma = %.3f #pm %.3f ns", sg, sg_err),
              xpos, ypos - 10 * ydiff, kRed + 1, 14);
+    drawText(Form("#sigma = %.3f #pm %.3f ns", sg, sg_err),
+             xpos, ypos - 11 * ydiff, kRed + 1, 14);
 
     canvas.SaveAs(Form("%s/%s.pdf", plot_dir.c_str(), cname.c_str()));
     delete frame;
@@ -1143,40 +1165,6 @@ void redraw_from_cached(bool isMB)
     std::cerr << "Cannot open cached file: " << in_root << std::endl;
     return;
   }
-  std::vector<std::vector<std::unique_ptr<TH1D>>> h_dt(nCentBins);
-  std::vector<std::vector<long>> n_filled(nCentBins, std::vector<long>(nptbins, 0));
-  std::vector<std::unique_ptr<TH1D>> h_dt_incl(nCentBins);
-  std::vector<long> n_filled_incl(nCentBins, 0);
-  for (int ic = 0; ic < nCentBins; ++ic) {
-    h_dt[ic].reserve(nptbins);
-    for (int ip = 0; ip < nptbins; ++ip) {
-      TH1D *src = dynamic_cast<TH1D *>(
-          fin->Get(Form("h_dt_dijet1_cent%d_pt%d_isMB%d", ic, ip, isMB ? 1 : 0)));
-      if (!src) {
-        std::cerr << "Missing hist for cent" << ic << " pt" << ip << std::endl;
-        h_dt[ic].emplace_back(nullptr);
-        continue;
-      }
-      std::unique_ptr<TH1D> clone(static_cast<TH1D *>(src->Clone()));
-      clone->SetDirectory(nullptr);
-      n_filled[ic][ip] = static_cast<long>(clone->GetEntries());
-      h_dt[ic].emplace_back(std::move(clone));
-    }
-    TH1D *src_incl = dynamic_cast<TH1D *>(
-        fin->Get(Form("h_dt_dijet1_cent%d_ptincl_isMB%d", ic, isMB ? 1 : 0)));
-    if (src_incl) {
-      std::unique_ptr<TH1D> clone(static_cast<TH1D *>(src_incl->Clone()));
-      clone->SetDirectory(nullptr);
-      n_filled_incl[ic] = static_cast<long>(clone->GetEntries());
-      h_dt_incl[ic] = std::move(clone);
-    }
-  }
-  draw_dt_plots(h_dt, n_filled, isMB, false);
-  draw_dt_plots(h_dt, n_filled, isMB, true);
-  draw_inclusive_plot(h_dt_incl, n_filled_incl, isMB, true, false);
-  draw_inclusive_plot(h_dt_incl, n_filled_incl, isMB, true, true);
-  draw_inclusive_fit_per_centrality(h_dt_incl, n_filled_incl, isMB, true);
-
   const std::string in_root_t =
       Form("%s/h_dijet1_subjet_t_isMB%d.root", get_plot_dir(isMB).c_str(), isMB ? 1 : 0);
   std::unique_ptr<TFile> fin_t(TFile::Open(in_root_t.c_str(), "READ"));
@@ -1184,40 +1172,6 @@ void redraw_from_cached(bool isMB)
     std::cerr << "Cannot open cached file: " << in_root_t << std::endl;
     return;
   }
-  std::vector<std::vector<std::unique_ptr<TH1D>>> h_t(nCentBins);
-  std::vector<std::vector<long>> n_filled_t(nCentBins, std::vector<long>(nptbins, 0));
-  std::vector<std::unique_ptr<TH1D>> h_t_incl(nCentBins);
-  std::vector<long> n_filled_t_incl(nCentBins, 0);
-  for (int ic = 0; ic < nCentBins; ++ic) {
-    h_t[ic].reserve(nptbins);
-    for (int ip = 0; ip < nptbins; ++ip) {
-      TH1D *src = dynamic_cast<TH1D *>(
-          fin_t->Get(Form("h_t_dijet1_cent%d_pt%d_isMB%d", ic, ip, isMB ? 1 : 0)));
-      if (!src) {
-        std::cerr << "Missing t hist for cent" << ic << " pt" << ip << std::endl;
-        h_t[ic].emplace_back(nullptr);
-        continue;
-      }
-      std::unique_ptr<TH1D> clone(static_cast<TH1D *>(src->Clone()));
-      clone->SetDirectory(nullptr);
-      n_filled_t[ic][ip] = static_cast<long>(clone->GetEntries());
-      h_t[ic].emplace_back(std::move(clone));
-    }
-    TH1D *src_incl = dynamic_cast<TH1D *>(
-        fin_t->Get(Form("h_t_dijet1_cent%d_ptincl_isMB%d", ic, isMB ? 1 : 0)));
-    if (src_incl) {
-      std::unique_ptr<TH1D> clone(static_cast<TH1D *>(src_incl->Clone()));
-      clone->SetDirectory(nullptr);
-      n_filled_t_incl[ic] = static_cast<long>(clone->GetEntries());
-      h_t_incl[ic] = std::move(clone);
-    }
-  }
-  draw_t_plots(h_t, n_filled_t, isMB, false);
-  draw_t_plots(h_t, n_filled_t, isMB, true);
-  draw_inclusive_plot(h_t_incl, n_filled_t_incl, isMB, false, false);
-  draw_inclusive_plot(h_t_incl, n_filled_t_incl, isMB, false, true);
-  draw_inclusive_fit_per_centrality(h_t_incl, n_filled_t_incl, isMB, false);
-
   const std::string in_root_t_mbdcut =
       Form("%s/h_dijet1_subjet_t_mbdmeancut3ns_isMB%d.root",
            get_plot_dir(isMB).c_str(), isMB ? 1 : 0);
@@ -1226,54 +1180,6 @@ void redraw_from_cached(bool isMB)
     std::cerr << "Cannot open cached file: " << in_root_t_mbdcut << std::endl;
     return;
   }
-  std::vector<std::vector<std::unique_ptr<TH1D>>> h_t_mbdcut(nCentBins);
-  std::vector<std::vector<long>> n_filled_t_mbdcut(nCentBins, std::vector<long>(nptbins, 0));
-  std::vector<std::unique_ptr<TH1D>> h_t_mbdcut_incl(nCentBins);
-  std::vector<long> n_filled_t_mbdcut_incl(nCentBins, 0);
-  for (int ic = 0; ic < nCentBins; ++ic) {
-    h_t_mbdcut[ic].reserve(nptbins);
-    for (int ip = 0; ip < nptbins; ++ip) {
-      TH1D *src = dynamic_cast<TH1D *>(
-          fin_t_mbdcut->Get(Form("h_t_mbdcut_dijet1_cent%d_pt%d_isMB%d",
-                                  ic, ip, isMB ? 1 : 0)));
-      if (!src) {
-        h_t_mbdcut[ic].emplace_back(nullptr);
-        continue;
-      }
-      std::unique_ptr<TH1D> clone(static_cast<TH1D *>(src->Clone()));
-      clone->SetDirectory(nullptr);
-      n_filled_t_mbdcut[ic][ip] = static_cast<long>(clone->GetEntries());
-      h_t_mbdcut[ic].emplace_back(std::move(clone));
-    }
-    TH1D *src_incl = dynamic_cast<TH1D *>(
-        fin_t_mbdcut->Get(Form("h_t_mbdcut_dijet1_cent%d_ptincl_isMB%d",
-                                ic, isMB ? 1 : 0)));
-    if (src_incl) {
-      std::unique_ptr<TH1D> clone(static_cast<TH1D *>(src_incl->Clone()));
-      clone->SetDirectory(nullptr);
-      n_filled_t_mbdcut_incl[ic] = static_cast<long>(clone->GetEntries());
-      h_t_mbdcut_incl[ic] = std::move(clone);
-    }
-  }
-  draw_t_plots(h_t_mbdcut, n_filled_t_mbdcut, isMB, false, true);
-  draw_t_plots(h_t_mbdcut, n_filled_t_mbdcut, isMB, true,  true);
-  draw_inclusive_plot(h_t_mbdcut_incl, n_filled_t_mbdcut_incl, isMB, false, false, true);
-  draw_inclusive_plot(h_t_mbdcut_incl, n_filled_t_mbdcut_incl, isMB, false, true,  true);
-
-  TH1D *src_1ns = dynamic_cast<TH1D *>(fin_t_mbdcut->Get(
-      Form("h_t_mbdcut1ns_dijet1_ptincl_allcent_isMB%d", isMB ? 1 : 0)));
-  std::unique_ptr<TH1D> h_t_mbdcut1ns_incl_allcent;
-  if (src_1ns) {
-    h_t_mbdcut1ns_incl_allcent.reset(static_cast<TH1D *>(src_1ns->Clone()));
-    h_t_mbdcut1ns_incl_allcent->SetDirectory(nullptr);
-  }
-  if (h_t_mbdcut1ns_incl_allcent) {
-    draw_mbdcut_overlay_allcent(h_t_incl, h_t_mbdcut_incl,
-                                h_t_mbdcut1ns_incl_allcent.get(), isMB);
-  } else {
-    std::cerr << "Missing 1ns all-cent hist in mbdcut cache" << std::endl;
-  }
-
   const std::string in_root_vzetacut =
       Form("%s/h_dijet1_subjet_t_vzetacut_isMB%d.root",
            get_plot_dir(isMB).c_str(), isMB ? 1 : 0);
@@ -1282,91 +1188,215 @@ void redraw_from_cached(bool isMB)
     std::cerr << "Cannot open cached file: " << in_root_vzetacut << std::endl;
     return;
   }
-  TH1D *src_vzcut = dynamic_cast<TH1D *>(fin_vzetacut->Get(
-      Form("h_t_vzcut_dijet1_ptincl_allcent_isMB%d", isMB ? 1 : 0)));
-  TH1D *src_vzetacut = dynamic_cast<TH1D *>(fin_vzetacut->Get(
-      Form("h_t_vzetacut_dijet1_ptincl_allcent_isMB%d", isMB ? 1 : 0)));
-  std::unique_ptr<TH1D> h_t_vzcut_incl_allcent;
-  std::unique_ptr<TH1D> h_t_vzetacut_incl_allcent;
-  if (src_vzcut) {
-    h_t_vzcut_incl_allcent.reset(static_cast<TH1D *>(src_vzcut->Clone()));
-    h_t_vzcut_incl_allcent->SetDirectory(nullptr);
-  }
-  if (src_vzetacut) {
-    h_t_vzetacut_incl_allcent.reset(static_cast<TH1D *>(src_vzetacut->Clone()));
-    h_t_vzetacut_incl_allcent->SetDirectory(nullptr);
-  }
-  if (h_t_vzcut_incl_allcent && h_t_vzetacut_incl_allcent) {
-    draw_vzetacut_overlay_allcent(h_t_incl,
-                                  h_t_vzcut_incl_allcent.get(),
-                                  h_t_vzetacut_incl_allcent.get(), isMB);
-  } else {
-    std::cerr << "Missing vz/eta cut hists in cache" << std::endl;
-  }
 
-  auto load_LS = [&](const char *tag) {
-    std::unique_ptr<TH1D> out;
-    TH1D *src = dynamic_cast<TH1D *>(fin_vzetacut->Get(
-        Form("h_t_%s_dijet1_ptincl_allcent_isMB%d", tag, isMB ? 1 : 0)));
-    if (src) {
-      out.reset(static_cast<TH1D *>(src->Clone()));
-      out->SetDirectory(nullptr);
+  for (int r = 0; r < kNR; ++r) {
+    const char *rs = kJetRSuffix[r];
+
+    std::vector<std::vector<std::unique_ptr<TH1D>>> h_dt(nCentBins);
+    std::vector<std::vector<long>> n_filled(nCentBins, std::vector<long>(nptbins, 0));
+    std::vector<std::unique_ptr<TH1D>> h_dt_incl(nCentBins);
+    std::vector<long> n_filled_incl(nCentBins, 0);
+    for (int ic = 0; ic < nCentBins; ++ic) {
+      h_dt[ic].reserve(nptbins);
+      for (int ip = 0; ip < nptbins; ++ip) {
+        TH1D *src = dynamic_cast<TH1D *>(
+            fin->Get(Form("h_dt_dijet1_cent%d_pt%d_isMB%d_%s", ic, ip, isMB ? 1 : 0, rs)));
+        if (!src) {
+          std::cerr << "Missing hist for " << rs << " cent" << ic << " pt" << ip << std::endl;
+          h_dt[ic].emplace_back(nullptr);
+          continue;
+        }
+        std::unique_ptr<TH1D> clone(static_cast<TH1D *>(src->Clone()));
+        clone->SetDirectory(nullptr);
+        n_filled[ic][ip] = static_cast<long>(clone->GetEntries());
+        h_dt[ic].emplace_back(std::move(clone));
+      }
+      TH1D *src_incl = dynamic_cast<TH1D *>(
+          fin->Get(Form("h_dt_dijet1_cent%d_ptincl_isMB%d_%s", ic, isMB ? 1 : 0, rs)));
+      if (src_incl) {
+        std::unique_ptr<TH1D> clone(static_cast<TH1D *>(src_incl->Clone()));
+        clone->SetDirectory(nullptr);
+        n_filled_incl[ic] = static_cast<long>(clone->GetEntries());
+        h_dt_incl[ic] = std::move(clone);
+      }
     }
-    return out;
-  };
-  std::unique_ptr<TH1D> h_LS_nom               = load_LS("LS_nom");
-  std::unique_ptr<TH1D> h_LS_dEta_lt03         = load_LS("LS_dEta_lt03");
-  std::unique_ptr<TH1D> h_LS_dEta_gt03         = load_LS("LS_dEta_gt03");
-  std::unique_ptr<TH1D> h_LS_dEta_lt03_etaboth = load_LS("LS_dEta_lt03_etaboth");
-  if (h_LS_nom && h_LS_dEta_lt03 && h_LS_dEta_gt03 && h_LS_dEta_lt03_etaboth) {
-    draw_dEta_overlay_allcent(h_LS_nom.get(),
-                              h_LS_dEta_lt03.get(),
-                              h_LS_dEta_gt03.get(),
-                              h_LS_dEta_lt03_etaboth.get(), isMB, false);
-  } else {
-    std::cerr << "Missing LS dEta hists in cache" << std::endl;
-  }
+    draw_dt_plots(h_dt, n_filled, isMB, r, false);
+    draw_dt_plots(h_dt, n_filled, isMB, r, true);
+    draw_inclusive_plot(h_dt_incl, n_filled_incl, isMB, r, true, false);
+    draw_inclusive_plot(h_dt_incl, n_filled_incl, isMB, r, true, true);
+    draw_inclusive_fit_per_centrality(h_dt_incl, n_filled_incl, isMB, r, true);
 
-  auto load_LS_dt = [&](const char *tag) {
-    std::unique_ptr<TH1D> out;
-    TH1D *src = dynamic_cast<TH1D *>(fin_vzetacut->Get(
-        Form("h_dt_%s_dijet1_ptincl_allcent_isMB%d", tag, isMB ? 1 : 0)));
-    if (src) {
-      out.reset(static_cast<TH1D *>(src->Clone()));
-      out->SetDirectory(nullptr);
+    std::vector<std::vector<std::unique_ptr<TH1D>>> h_t(nCentBins);
+    std::vector<std::vector<long>> n_filled_t(nCentBins, std::vector<long>(nptbins, 0));
+    std::vector<std::unique_ptr<TH1D>> h_t_incl(nCentBins);
+    std::vector<long> n_filled_t_incl(nCentBins, 0);
+    for (int ic = 0; ic < nCentBins; ++ic) {
+      h_t[ic].reserve(nptbins);
+      for (int ip = 0; ip < nptbins; ++ip) {
+        TH1D *src = dynamic_cast<TH1D *>(
+            fin_t->Get(Form("h_t_dijet1_cent%d_pt%d_isMB%d_%s", ic, ip, isMB ? 1 : 0, rs)));
+        if (!src) {
+          std::cerr << "Missing t hist for " << rs << " cent" << ic << " pt" << ip << std::endl;
+          h_t[ic].emplace_back(nullptr);
+          continue;
+        }
+        std::unique_ptr<TH1D> clone(static_cast<TH1D *>(src->Clone()));
+        clone->SetDirectory(nullptr);
+        n_filled_t[ic][ip] = static_cast<long>(clone->GetEntries());
+        h_t[ic].emplace_back(std::move(clone));
+      }
+      TH1D *src_incl = dynamic_cast<TH1D *>(
+          fin_t->Get(Form("h_t_dijet1_cent%d_ptincl_isMB%d_%s", ic, isMB ? 1 : 0, rs)));
+      if (src_incl) {
+        std::unique_ptr<TH1D> clone(static_cast<TH1D *>(src_incl->Clone()));
+        clone->SetDirectory(nullptr);
+        n_filled_t_incl[ic] = static_cast<long>(clone->GetEntries());
+        h_t_incl[ic] = std::move(clone);
+      }
     }
-    return out;
-  };
-  std::unique_ptr<TH1D> h_dt_LS_nom               = load_LS_dt("LS_nom");
-  std::unique_ptr<TH1D> h_dt_LS_dEta_lt03         = load_LS_dt("LS_dEta_lt03");
-  std::unique_ptr<TH1D> h_dt_LS_dEta_gt03         = load_LS_dt("LS_dEta_gt03");
-  std::unique_ptr<TH1D> h_dt_LS_dEta_lt03_etaboth = load_LS_dt("LS_dEta_lt03_etaboth");
-  if (h_dt_LS_nom && h_dt_LS_dEta_lt03 && h_dt_LS_dEta_gt03 && h_dt_LS_dEta_lt03_etaboth) {
-    draw_dEta_overlay_allcent(h_dt_LS_nom.get(),
-                              h_dt_LS_dEta_lt03.get(),
-                              h_dt_LS_dEta_gt03.get(),
-                              h_dt_LS_dEta_lt03_etaboth.get(), isMB, true);
-  } else {
-    std::cerr << "Missing LS dt dEta hists in cache" << std::endl;
-  }
+    draw_t_plots(h_t, n_filled_t, isMB, r, false);
+    draw_t_plots(h_t, n_filled_t, isMB, r, true);
+    draw_inclusive_plot(h_t_incl, n_filled_t_incl, isMB, r, false, false);
+    draw_inclusive_plot(h_t_incl, n_filled_t_incl, isMB, r, false, true);
+    draw_inclusive_fit_per_centrality(h_t_incl, n_filled_t_incl, isMB, r, false);
 
-  std::unique_ptr<TH1D> h_dt_v2_lt01   = load_LS_dt("LS_dEta_v2_lt01");
-  std::unique_ptr<TH1D> h_dt_v2_01to03 = load_LS_dt("LS_dEta_v2_01to03");
-  std::unique_ptr<TH1D> h_dt_v2_gt03   = load_LS_dt("LS_dEta_v2_gt03");
-  if (h_dt_LS_nom && h_dt_v2_lt01 && h_dt_v2_01to03 && h_dt_v2_gt03) {
-    draw_dEta_overlay_v2_dt_allcent(h_dt_LS_nom.get(),
-                                    h_dt_v2_lt01.get(),
-                                    h_dt_v2_01to03.get(),
-                                    h_dt_v2_gt03.get(), isMB);
-  } else {
-    std::cerr << "Missing LS dt v2 dEta hists in cache" << std::endl;
+    std::vector<std::vector<std::unique_ptr<TH1D>>> h_t_mbdcut(nCentBins);
+    std::vector<std::vector<long>> n_filled_t_mbdcut(nCentBins, std::vector<long>(nptbins, 0));
+    std::vector<std::unique_ptr<TH1D>> h_t_mbdcut_incl(nCentBins);
+    std::vector<long> n_filled_t_mbdcut_incl(nCentBins, 0);
+    for (int ic = 0; ic < nCentBins; ++ic) {
+      h_t_mbdcut[ic].reserve(nptbins);
+      for (int ip = 0; ip < nptbins; ++ip) {
+        TH1D *src = dynamic_cast<TH1D *>(
+            fin_t_mbdcut->Get(Form("h_t_mbdcut_dijet1_cent%d_pt%d_isMB%d_%s",
+                                    ic, ip, isMB ? 1 : 0, rs)));
+        if (!src) {
+          h_t_mbdcut[ic].emplace_back(nullptr);
+          continue;
+        }
+        std::unique_ptr<TH1D> clone(static_cast<TH1D *>(src->Clone()));
+        clone->SetDirectory(nullptr);
+        n_filled_t_mbdcut[ic][ip] = static_cast<long>(clone->GetEntries());
+        h_t_mbdcut[ic].emplace_back(std::move(clone));
+      }
+      TH1D *src_incl = dynamic_cast<TH1D *>(
+          fin_t_mbdcut->Get(Form("h_t_mbdcut_dijet1_cent%d_ptincl_isMB%d_%s",
+                                  ic, isMB ? 1 : 0, rs)));
+      if (src_incl) {
+        std::unique_ptr<TH1D> clone(static_cast<TH1D *>(src_incl->Clone()));
+        clone->SetDirectory(nullptr);
+        n_filled_t_mbdcut_incl[ic] = static_cast<long>(clone->GetEntries());
+        h_t_mbdcut_incl[ic] = std::move(clone);
+      }
+    }
+    draw_t_plots(h_t_mbdcut, n_filled_t_mbdcut, isMB, r, false, true);
+    draw_t_plots(h_t_mbdcut, n_filled_t_mbdcut, isMB, r, true,  true);
+    draw_inclusive_plot(h_t_mbdcut_incl, n_filled_t_mbdcut_incl, isMB, r, false, false, true);
+    draw_inclusive_plot(h_t_mbdcut_incl, n_filled_t_mbdcut_incl, isMB, r, false, true,  true);
+
+    TH1D *src_1ns = dynamic_cast<TH1D *>(fin_t_mbdcut->Get(
+        Form("h_t_mbdcut1ns_dijet1_ptincl_allcent_isMB%d_%s", isMB ? 1 : 0, rs)));
+    std::unique_ptr<TH1D> h_t_mbdcut1ns_incl_allcent;
+    if (src_1ns) {
+      h_t_mbdcut1ns_incl_allcent.reset(static_cast<TH1D *>(src_1ns->Clone()));
+      h_t_mbdcut1ns_incl_allcent->SetDirectory(nullptr);
+    }
+    if (h_t_mbdcut1ns_incl_allcent) {
+      draw_mbdcut_overlay_allcent(h_t_incl, h_t_mbdcut_incl,
+                                  h_t_mbdcut1ns_incl_allcent.get(), isMB, r);
+    } else {
+      std::cerr << "Missing 1ns all-cent hist in mbdcut cache for " << rs << std::endl;
+    }
+
+    TH1D *src_vzcut = dynamic_cast<TH1D *>(fin_vzetacut->Get(
+        Form("h_t_vzcut_dijet1_ptincl_allcent_isMB%d_%s", isMB ? 1 : 0, rs)));
+    TH1D *src_vzetacut = dynamic_cast<TH1D *>(fin_vzetacut->Get(
+        Form("h_t_vzetacut_dijet1_ptincl_allcent_isMB%d_%s", isMB ? 1 : 0, rs)));
+    std::unique_ptr<TH1D> h_t_vzcut_incl_allcent;
+    std::unique_ptr<TH1D> h_t_vzetacut_incl_allcent;
+    if (src_vzcut) {
+      h_t_vzcut_incl_allcent.reset(static_cast<TH1D *>(src_vzcut->Clone()));
+      h_t_vzcut_incl_allcent->SetDirectory(nullptr);
+    }
+    if (src_vzetacut) {
+      h_t_vzetacut_incl_allcent.reset(static_cast<TH1D *>(src_vzetacut->Clone()));
+      h_t_vzetacut_incl_allcent->SetDirectory(nullptr);
+    }
+    if (h_t_vzcut_incl_allcent && h_t_vzetacut_incl_allcent) {
+      draw_vzetacut_overlay_allcent(h_t_incl,
+                                    h_t_vzcut_incl_allcent.get(),
+                                    h_t_vzetacut_incl_allcent.get(), isMB, r);
+    } else {
+      std::cerr << "Missing vz/eta cut hists in cache for " << rs << std::endl;
+    }
+
+    auto load_LS = [&](const char *tag) {
+      std::unique_ptr<TH1D> out;
+      TH1D *src = dynamic_cast<TH1D *>(fin_vzetacut->Get(
+          Form("h_t_%s_dijet1_ptincl_allcent_isMB%d_%s", tag, isMB ? 1 : 0, rs)));
+      if (src) {
+        out.reset(static_cast<TH1D *>(src->Clone()));
+        out->SetDirectory(nullptr);
+      }
+      return out;
+    };
+    std::unique_ptr<TH1D> h_LS_nom               = load_LS("LS_nom");
+    std::unique_ptr<TH1D> h_LS_dEta_lt03         = load_LS("LS_dEta_lt03");
+    std::unique_ptr<TH1D> h_LS_dEta_gt03         = load_LS("LS_dEta_gt03");
+    std::unique_ptr<TH1D> h_LS_dEta_lt03_etaboth = load_LS("LS_dEta_lt03_etaboth");
+    if (h_LS_nom && h_LS_dEta_lt03 && h_LS_dEta_gt03 && h_LS_dEta_lt03_etaboth) {
+      draw_dEta_overlay_allcent(h_LS_nom.get(),
+                                h_LS_dEta_lt03.get(),
+                                h_LS_dEta_gt03.get(),
+                                h_LS_dEta_lt03_etaboth.get(), isMB, r, false);
+    } else {
+      std::cerr << "Missing LS dEta hists in cache for " << rs << std::endl;
+    }
+
+    auto load_LS_dt = [&](const char *tag) {
+      std::unique_ptr<TH1D> out;
+      TH1D *src = dynamic_cast<TH1D *>(fin_vzetacut->Get(
+          Form("h_dt_%s_dijet1_ptincl_allcent_isMB%d_%s", tag, isMB ? 1 : 0, rs)));
+      if (src) {
+        out.reset(static_cast<TH1D *>(src->Clone()));
+        out->SetDirectory(nullptr);
+      }
+      return out;
+    };
+    std::unique_ptr<TH1D> h_dt_LS_nom               = load_LS_dt("LS_nom");
+    std::unique_ptr<TH1D> h_dt_LS_dEta_lt03         = load_LS_dt("LS_dEta_lt03");
+    std::unique_ptr<TH1D> h_dt_LS_dEta_gt03         = load_LS_dt("LS_dEta_gt03");
+    std::unique_ptr<TH1D> h_dt_LS_dEta_lt03_etaboth = load_LS_dt("LS_dEta_lt03_etaboth");
+    if (h_dt_LS_nom && h_dt_LS_dEta_lt03 && h_dt_LS_dEta_gt03 && h_dt_LS_dEta_lt03_etaboth) {
+      draw_dEta_overlay_allcent(h_dt_LS_nom.get(),
+                                h_dt_LS_dEta_lt03.get(),
+                                h_dt_LS_dEta_gt03.get(),
+                                h_dt_LS_dEta_lt03_etaboth.get(), isMB, r, true);
+    } else {
+      std::cerr << "Missing LS dt dEta hists in cache for " << rs << std::endl;
+    }
+
+    std::unique_ptr<TH1D> h_dt_v2_lt01   = load_LS_dt("LS_dEta_v2_lt01");
+    std::unique_ptr<TH1D> h_dt_v2_01to03 = load_LS_dt("LS_dEta_v2_01to03");
+    std::unique_ptr<TH1D> h_dt_v2_gt03   = load_LS_dt("LS_dEta_v2_gt03");
+    if (h_dt_LS_nom && h_dt_v2_lt01 && h_dt_v2_01to03 && h_dt_v2_gt03) {
+      draw_dEta_overlay_v2_dt_allcent(h_dt_LS_nom.get(),
+                                      h_dt_v2_lt01.get(),
+                                      h_dt_v2_01to03.get(),
+                                      h_dt_v2_gt03.get(), isMB, r);
+    } else {
+      std::cerr << "Missing LS dt v2 dEta hists in cache for " << rs << std::endl;
+    }
   }
 }
 
 void draw_dt_per_centrality(bool isMB)
 {
-  auto fit = load_timing_correction_fit(isMB);
-  if (!fit) return;
+  std::vector<std::unique_ptr<TF1>> fits(kNR);
+  for (int r = 0; r < kNR; ++r) {
+    fits[r] = load_timing_correction_fit(isMB, r);
+    if (!fits[r]) return;
+  }
 
   std::unique_ptr<TFile> fin(TFile::Open(get_input_path(isMB).c_str(), "READ"));
   if (!fin || fin->IsZombie()) {
@@ -1375,140 +1405,149 @@ void draw_dt_per_centrality(bool isMB)
   }
   TTree *tree = dynamic_cast<TTree *>(fin->Get("tree"));
   if (!tree) {
-    std::cerr << "Cannot find tree 'tj' in " << get_input_path(isMB) << std::endl;
+    std::cerr << "Cannot find tree 'tree' in " << get_input_path(isMB) << std::endl;
     return;
   }
   setup_tree(tree);
 
   const int nptbins = get_n_ptbins(isMB);
 
-  // h_dt[cent][pt]
-  std::vector<std::vector<std::unique_ptr<TH1D>>> h_dt(nCentBins);
-  std::vector<std::vector<long>> n_filled(nCentBins, std::vector<long>(nptbins, 0));
-  for (int ic = 0; ic < nCentBins; ++ic) {
-    h_dt[ic].reserve(nptbins);
-    for (int ip = 0; ip < nptbins; ++ip) {
-      h_dt[ic].emplace_back(new TH1D(Form("h_dt_dijet1_cent%d_pt%d_isMB%d",
-                                          ic, ip, isMB ? 1 : 0),
-                                     "", kNDtBins, kDtMin, kDtMax));
-      h_dt[ic].back()->SetDirectory(nullptr);
-      h_dt[ic].back()->Sumw2();
-    }
-  }
+  // Per-R containers: [r][cent][pt]
+  std::vector<std::vector<std::vector<std::unique_ptr<TH1D>>>> h_dt(kNR);
+  std::vector<std::vector<std::vector<long>>> n_filled(
+      kNR, std::vector<std::vector<long>>(nCentBins, std::vector<long>(nptbins, 0)));
 
-  // h_t[cent][pt] -- per-subjet corrected timing
-  std::vector<std::vector<std::unique_ptr<TH1D>>> h_t(nCentBins);
-  std::vector<std::vector<long>> n_filled_t(nCentBins, std::vector<long>(nptbins, 0));
-  for (int ic = 0; ic < nCentBins; ++ic) {
-    h_t[ic].reserve(nptbins);
-    for (int ip = 0; ip < nptbins; ++ip) {
-      h_t[ic].emplace_back(new TH1D(Form("h_t_dijet1_cent%d_pt%d_isMB%d",
-                                         ic, ip, isMB ? 1 : 0),
-                                    "", kNTBins, kTMin, kTMax));
-      h_t[ic].back()->SetDirectory(nullptr);
-      h_t[ic].back()->Sumw2();
-    }
-  }
+  std::vector<std::vector<std::vector<std::unique_ptr<TH1D>>>> h_t(kNR);
+  std::vector<std::vector<std::vector<long>>> n_filled_t(
+      kNR, std::vector<std::vector<long>>(nCentBins, std::vector<long>(nptbins, 0)));
 
-  // Inclusive (pT > kInclusivePtCut) per centrality
-  std::vector<std::unique_ptr<TH1D>> h_dt_incl(nCentBins);
-  std::vector<std::unique_ptr<TH1D>> h_t_incl(nCentBins);
-  std::vector<long> n_filled_incl(nCentBins, 0);
-  for (int ic = 0; ic < nCentBins; ++ic) {
-    h_dt_incl[ic].reset(new TH1D(Form("h_dt_dijet1_cent%d_ptincl_isMB%d",
-                                       ic, isMB ? 1 : 0),
-                                  "", kNDtBins, kDtMin, kDtMax));
-    h_dt_incl[ic]->SetDirectory(nullptr);
-    h_dt_incl[ic]->Sumw2();
-    h_t_incl[ic].reset(new TH1D(Form("h_t_dijet1_cent%d_ptincl_isMB%d",
-                                      ic, isMB ? 1 : 0),
-                                 "", kNTBins, kTMin, kTMax));
-    h_t_incl[ic]->SetDirectory(nullptr);
-    h_t_incl[ic]->Sumw2();
-  }
+  std::vector<std::vector<std::unique_ptr<TH1D>>> h_dt_incl(kNR);
+  std::vector<std::vector<std::unique_ptr<TH1D>>> h_t_incl(kNR);
+  std::vector<std::vector<long>> n_filled_incl(kNR, std::vector<long>(nCentBins, 0));
 
-  // |mbd_mean_time| < kMbdMeanTimeCut: parallel set of t hists
-  std::vector<std::vector<std::unique_ptr<TH1D>>> h_t_mbdcut(nCentBins);
-  std::vector<std::vector<long>> n_filled_t_mbdcut(nCentBins, std::vector<long>(nptbins, 0));
-  std::vector<std::unique_ptr<TH1D>> h_t_mbdcut_incl(nCentBins);
-  std::vector<long> n_filled_t_mbdcut_incl(nCentBins, 0);
-  for (int ic = 0; ic < nCentBins; ++ic) {
-    h_t_mbdcut[ic].reserve(nptbins);
-    for (int ip = 0; ip < nptbins; ++ip) {
-      h_t_mbdcut[ic].emplace_back(new TH1D(
-          Form("h_t_mbdcut_dijet1_cent%d_pt%d_isMB%d", ic, ip, isMB ? 1 : 0),
+  std::vector<std::vector<std::vector<std::unique_ptr<TH1D>>>> h_t_mbdcut(kNR);
+  std::vector<std::vector<std::vector<long>>> n_filled_t_mbdcut(
+      kNR, std::vector<std::vector<long>>(nCentBins, std::vector<long>(nptbins, 0)));
+  std::vector<std::vector<std::unique_ptr<TH1D>>> h_t_mbdcut_incl(kNR);
+  std::vector<std::vector<long>> n_filled_t_mbdcut_incl(kNR, std::vector<long>(nCentBins, 0));
+
+  std::vector<std::unique_ptr<TH1D>> h_t_mbdcut1ns_incl_allcent(kNR);
+  std::vector<long> n_filled_t_mbdcut1ns_incl_allcent(kNR, 0);
+  std::vector<std::unique_ptr<TH1D>> h_t_vzcut_incl_allcent(kNR);
+  std::vector<long> n_filled_t_vzcut_incl_allcent(kNR, 0);
+  std::vector<std::unique_ptr<TH1D>> h_t_vzetacut_incl_allcent(kNR);
+  std::vector<long> n_filled_t_vzetacut_incl_allcent(kNR, 0);
+
+  std::vector<std::unique_ptr<TH1D>> h_t_LS_nom_incl_allcent(kNR);
+  std::vector<std::unique_ptr<TH1D>> h_t_LS_dEta_lt03_incl_allcent(kNR);
+  std::vector<std::unique_ptr<TH1D>> h_t_LS_dEta_gt03_incl_allcent(kNR);
+  std::vector<std::unique_ptr<TH1D>> h_t_LS_dEta_lt03_etaboth_incl_allcent(kNR);
+  std::vector<long> n_filled_LS_nom(kNR, 0);
+  std::vector<long> n_filled_LS_dEta_lt03(kNR, 0);
+  std::vector<long> n_filled_LS_dEta_gt03(kNR, 0);
+  std::vector<long> n_filled_LS_dEta_lt03_etaboth(kNR, 0);
+
+  std::vector<std::unique_ptr<TH1D>> h_dt_LS_nom_incl_allcent(kNR);
+  std::vector<std::unique_ptr<TH1D>> h_dt_LS_dEta_lt03_incl_allcent(kNR);
+  std::vector<std::unique_ptr<TH1D>> h_dt_LS_dEta_gt03_incl_allcent(kNR);
+  std::vector<std::unique_ptr<TH1D>> h_dt_LS_dEta_lt03_etaboth_incl_allcent(kNR);
+  std::vector<std::unique_ptr<TH1D>> h_dt_LS_dEta_v2_lt01(kNR);
+  std::vector<std::unique_ptr<TH1D>> h_dt_LS_dEta_v2_01to03(kNR);
+  std::vector<std::unique_ptr<TH1D>> h_dt_LS_dEta_v2_gt03(kNR);
+
+  for (int r = 0; r < kNR; ++r) {
+    const char *rs = kJetRSuffix[r];
+    h_dt[r].resize(nCentBins);
+    h_t[r].resize(nCentBins);
+    h_dt_incl[r].resize(nCentBins);
+    h_t_incl[r].resize(nCentBins);
+    h_t_mbdcut[r].resize(nCentBins);
+    h_t_mbdcut_incl[r].resize(nCentBins);
+    for (int ic = 0; ic < nCentBins; ++ic) {
+      h_dt[r][ic].reserve(nptbins);
+      h_t[r][ic].reserve(nptbins);
+      h_t_mbdcut[r][ic].reserve(nptbins);
+      for (int ip = 0; ip < nptbins; ++ip) {
+        h_dt[r][ic].emplace_back(new TH1D(Form("h_dt_dijet1_cent%d_pt%d_isMB%d_%s",
+                                                ic, ip, isMB ? 1 : 0, rs),
+                                           "", kNDtBins, kDtMin, kDtMax));
+        h_dt[r][ic].back()->SetDirectory(nullptr);
+        h_dt[r][ic].back()->Sumw2();
+        h_t[r][ic].emplace_back(new TH1D(Form("h_t_dijet1_cent%d_pt%d_isMB%d_%s",
+                                               ic, ip, isMB ? 1 : 0, rs),
+                                          "", kNTBins, kTMin, kTMax));
+        h_t[r][ic].back()->SetDirectory(nullptr);
+        h_t[r][ic].back()->Sumw2();
+        h_t_mbdcut[r][ic].emplace_back(new TH1D(
+            Form("h_t_mbdcut_dijet1_cent%d_pt%d_isMB%d_%s", ic, ip, isMB ? 1 : 0, rs),
+            "", kNTBins, kTMin, kTMax));
+        h_t_mbdcut[r][ic].back()->SetDirectory(nullptr);
+        h_t_mbdcut[r][ic].back()->Sumw2();
+      }
+      h_dt_incl[r][ic].reset(new TH1D(Form("h_dt_dijet1_cent%d_ptincl_isMB%d_%s",
+                                            ic, isMB ? 1 : 0, rs),
+                                       "", kNDtBins, kDtMin, kDtMax));
+      h_dt_incl[r][ic]->SetDirectory(nullptr);
+      h_dt_incl[r][ic]->Sumw2();
+      h_t_incl[r][ic].reset(new TH1D(Form("h_t_dijet1_cent%d_ptincl_isMB%d_%s",
+                                           ic, isMB ? 1 : 0, rs),
+                                      "", kNTBins, kTMin, kTMax));
+      h_t_incl[r][ic]->SetDirectory(nullptr);
+      h_t_incl[r][ic]->Sumw2();
+      h_t_mbdcut_incl[r][ic].reset(new TH1D(
+          Form("h_t_mbdcut_dijet1_cent%d_ptincl_isMB%d_%s", ic, isMB ? 1 : 0, rs),
           "", kNTBins, kTMin, kTMax));
-      h_t_mbdcut[ic].back()->SetDirectory(nullptr);
-      h_t_mbdcut[ic].back()->Sumw2();
+      h_t_mbdcut_incl[r][ic]->SetDirectory(nullptr);
+      h_t_mbdcut_incl[r][ic]->Sumw2();
     }
-    h_t_mbdcut_incl[ic].reset(new TH1D(
-        Form("h_t_mbdcut_dijet1_cent%d_ptincl_isMB%d", ic, isMB ? 1 : 0),
+
+    h_t_mbdcut1ns_incl_allcent[r].reset(new TH1D(
+        Form("h_t_mbdcut1ns_dijet1_ptincl_allcent_isMB%d_%s", isMB ? 1 : 0, rs),
         "", kNTBins, kTMin, kTMax));
-    h_t_mbdcut_incl[ic]->SetDirectory(nullptr);
-    h_t_mbdcut_incl[ic]->Sumw2();
+    h_t_mbdcut1ns_incl_allcent[r]->SetDirectory(nullptr);
+    h_t_mbdcut1ns_incl_allcent[r]->Sumw2();
+
+    h_t_vzcut_incl_allcent[r].reset(new TH1D(
+        Form("h_t_vzcut_dijet1_ptincl_allcent_isMB%d_%s", isMB ? 1 : 0, rs),
+        "", kNTBins, kTMin, kTMax));
+    h_t_vzcut_incl_allcent[r]->SetDirectory(nullptr);
+    h_t_vzcut_incl_allcent[r]->Sumw2();
+
+    h_t_vzetacut_incl_allcent[r].reset(new TH1D(
+        Form("h_t_vzetacut_dijet1_ptincl_allcent_isMB%d_%s", isMB ? 1 : 0, rs),
+        "", kNTBins, kTMin, kTMax));
+    h_t_vzetacut_incl_allcent[r]->SetDirectory(nullptr);
+    h_t_vzetacut_incl_allcent[r]->Sumw2();
+
+    auto make_t_hist = [&](const char *tag) {
+      std::unique_ptr<TH1D> h(new TH1D(
+          Form("h_t_%s_dijet1_ptincl_allcent_isMB%d_%s", tag, isMB ? 1 : 0, rs),
+          "", kNTBins, kTMin, kTMax));
+      h->SetDirectory(nullptr);
+      h->Sumw2();
+      return h;
+    };
+    h_t_LS_nom_incl_allcent[r]           = make_t_hist("LS_nom");
+    h_t_LS_dEta_lt03_incl_allcent[r]     = make_t_hist("LS_dEta_lt03");
+    h_t_LS_dEta_gt03_incl_allcent[r]     = make_t_hist("LS_dEta_gt03");
+    h_t_LS_dEta_lt03_etaboth_incl_allcent[r] = make_t_hist("LS_dEta_lt03_etaboth");
+
+    auto make_dt_hist = [&](const char *tag) {
+      std::unique_ptr<TH1D> h(new TH1D(
+          Form("h_dt_%s_dijet1_ptincl_allcent_isMB%d_%s", tag, isMB ? 1 : 0, rs),
+          "", kNDtBins, kDtMin, kDtMax));
+      h->SetDirectory(nullptr);
+      h->Sumw2();
+      return h;
+    };
+    h_dt_LS_nom_incl_allcent[r]           = make_dt_hist("LS_nom");
+    h_dt_LS_dEta_lt03_incl_allcent[r]     = make_dt_hist("LS_dEta_lt03");
+    h_dt_LS_dEta_gt03_incl_allcent[r]     = make_dt_hist("LS_dEta_gt03");
+    h_dt_LS_dEta_lt03_etaboth_incl_allcent[r] = make_dt_hist("LS_dEta_lt03_etaboth");
+    h_dt_LS_dEta_v2_lt01[r]      = make_dt_hist("LS_dEta_v2_lt01");
+    h_dt_LS_dEta_v2_01to03[r]    = make_dt_hist("LS_dEta_v2_01to03");
+    h_dt_LS_dEta_v2_gt03[r]      = make_dt_hist("LS_dEta_v2_gt03");
   }
-
-  // All-centrality inclusive (pT > 16 GeV) hist with |mbd_mean_time| < 1 ns
-  std::unique_ptr<TH1D> h_t_mbdcut1ns_incl_allcent(new TH1D(
-      Form("h_t_mbdcut1ns_dijet1_ptincl_allcent_isMB%d", isMB ? 1 : 0),
-      "", kNTBins, kTMin, kTMax));
-  h_t_mbdcut1ns_incl_allcent->SetDirectory(nullptr);
-  h_t_mbdcut1ns_incl_allcent->Sumw2();
-  long n_filled_t_mbdcut1ns_incl_allcent = 0;
-
-  // All-cent inclusive variants for tight |vz| and tight |vz| + tight jet |eta|
-  std::unique_ptr<TH1D> h_t_vzcut_incl_allcent(new TH1D(
-      Form("h_t_vzcut_dijet1_ptincl_allcent_isMB%d", isMB ? 1 : 0),
-      "", kNTBins, kTMin, kTMax));
-  h_t_vzcut_incl_allcent->SetDirectory(nullptr);
-  h_t_vzcut_incl_allcent->Sumw2();
-  long n_filled_t_vzcut_incl_allcent = 0;
-
-  std::unique_ptr<TH1D> h_t_vzetacut_incl_allcent(new TH1D(
-      Form("h_t_vzetacut_dijet1_ptincl_allcent_isMB%d", isMB ? 1 : 0),
-      "", kNTBins, kTMin, kTMax));
-  h_t_vzetacut_incl_allcent->SetDirectory(nullptr);
-  h_t_vzetacut_incl_allcent->Sumw2();
-  long n_filled_t_vzetacut_incl_allcent = 0;
-
-  // Leading + subleading subjet corrected timing, lead jet p_T > kInclusivePtCut,
-  // binned by dijet |Delta eta| (4 hists for the LS overlay)
-  auto make_t_hist = [&](const char *tag) {
-    std::unique_ptr<TH1D> h(new TH1D(
-        Form("h_t_%s_dijet1_ptincl_allcent_isMB%d", tag, isMB ? 1 : 0),
-        "", kNTBins, kTMin, kTMax));
-    h->SetDirectory(nullptr);
-    h->Sumw2();
-    return h;
-  };
-  std::unique_ptr<TH1D> h_t_LS_nom_incl_allcent           = make_t_hist("LS_nom");
-  std::unique_ptr<TH1D> h_t_LS_dEta_lt03_incl_allcent     = make_t_hist("LS_dEta_lt03");
-  std::unique_ptr<TH1D> h_t_LS_dEta_gt03_incl_allcent     = make_t_hist("LS_dEta_gt03");
-  std::unique_ptr<TH1D> h_t_LS_dEta_lt03_etaboth_incl_allcent =
-      make_t_hist("LS_dEta_lt03_etaboth");
-  long n_filled_LS_nom = 0;
-  long n_filled_LS_dEta_lt03 = 0;
-  long n_filled_LS_dEta_gt03 = 0;
-  long n_filled_LS_dEta_lt03_etaboth = 0;
-
-  // Parallel Δt set (one fill per event using t_lead - t_sub)
-  auto make_dt_hist = [&](const char *tag) {
-    std::unique_ptr<TH1D> h(new TH1D(
-        Form("h_dt_%s_dijet1_ptincl_allcent_isMB%d", tag, isMB ? 1 : 0),
-        "", kNDtBins, kDtMin, kDtMax));
-    h->SetDirectory(nullptr);
-    h->Sumw2();
-    return h;
-  };
-  std::unique_ptr<TH1D> h_dt_LS_nom_incl_allcent           = make_dt_hist("LS_nom");
-  std::unique_ptr<TH1D> h_dt_LS_dEta_lt03_incl_allcent     = make_dt_hist("LS_dEta_lt03");
-  std::unique_ptr<TH1D> h_dt_LS_dEta_gt03_incl_allcent     = make_dt_hist("LS_dEta_gt03");
-  std::unique_ptr<TH1D> h_dt_LS_dEta_lt03_etaboth_incl_allcent =
-      make_dt_hist("LS_dEta_lt03_etaboth");
-  // v2 binning
-  std::unique_ptr<TH1D> h_dt_LS_dEta_v2_lt01      = make_dt_hist("LS_dEta_v2_lt01");
-  std::unique_ptr<TH1D> h_dt_LS_dEta_v2_01to03    = make_dt_hist("LS_dEta_v2_01to03");
-  std::unique_ptr<TH1D> h_dt_LS_dEta_v2_gt03      = make_dt_hist("LS_dEta_v2_gt03");
 
   const Long64_t nentries = tree->GetEntries();
   for (Long64_t ie = 0; ie < nentries; ++ie) {
@@ -1517,100 +1556,101 @@ void draw_dt_per_centrality(bool isMB)
       std::cout << "Entry " << ie << " / " << nentries << " (isMB=" << isMB << ")" << std::endl;
     }
     if (!PassAnalysisEventCut(vz, mbd_nhits_south, mbd_nhits_north, mbd_charge_sum)) continue;
-    const int icent = FindCentBin(mbd_charge_sum);
+    const int icent = FindCentBin(centbin);
     if (icent < 0) continue;
-    if (!isdijet) continue;
-
-    const int jlead = find_jet_sub_index(leading_subjet_eta, leading_subjet_phi);
-    const int jsub  = find_jet_sub_index(subleading_subjet_eta, subleading_subjet_phi);
-    const double shift_lead = (jlead >= 0) ? fit->Eval(jet_sub_emcalfrac[jlead]) : 0.0;
-    const double shift_sub  = (jsub  >= 0) ? fit->Eval(jet_sub_emcalfrac[jsub])  : 0.0;
-    const double t_lead = leading_subjet_mbd_time   - shift_lead;
-    const double t_sub  = subleading_subjet_mbd_time - shift_sub;
-    const double dt = t_lead - t_sub;
 
     const bool pass_mbd_mean_cut = std::abs(mbd_mean_time) < kMbdMeanTimeCut;
     const bool pass_mbd_mean_cut_tight = std::abs(mbd_mean_time) < kMbdMeanTimeCutTight;
     const bool pass_vz_tight = std::abs(vz) < kVzCutTight;
-    const double dijet_dEta = std::abs(leading_subjet_eta - subleading_subjet_eta);
 
-    for (int j = 0; j < nJetsSub; ++j) {
-      if (std::abs(jet_sub_eta[j]) >= jet_eta_cut) continue;
-      const double pt_corr = ApplyOOInSituJESCorrection(jet_sub_calib_pt[j]);
-      const double t_corr =
-          jet_sub_mbd_time[j] - fit->Eval(jet_sub_emcalfrac[j]);
+    for (int r = 0; r < kNR; ++r) {
+      if (!isdijet[r]) continue;
 
-      const int ipt = find_timing_ptbin(pt_corr, isMB);
-      if (ipt >= 0) {
-        h_dt[icent][ipt]->Fill(dt);
-        n_filled[icent][ipt] += 1;
-        h_t[icent][ipt]->Fill(t_corr);
-        n_filled_t[icent][ipt] += 1;
-        if (pass_mbd_mean_cut) {
-          h_t_mbdcut[icent][ipt]->Fill(t_corr);
-          n_filled_t_mbdcut[icent][ipt] += 1;
-        }
-      }
+      const int jlead = find_jet_sub_index(r, leading_subjet_eta[r], leading_subjet_phi[r]);
+      const int jsub  = find_jet_sub_index(r, subleading_subjet_eta[r], subleading_subjet_phi[r]);
+      const double shift_lead = (jlead >= 0) ? fits[r]->Eval(jet_sub_emcalfrac[r][jlead]) : 0.0;
+      const double shift_sub  = (jsub  >= 0) ? fits[r]->Eval(jet_sub_emcalfrac[r][jsub])  : 0.0;
+      const double t_lead = leading_subjet_mbd_time[r]    - shift_lead;
+      const double t_sub  = subleading_subjet_mbd_time[r] - shift_sub;
+      const double dt = t_lead - t_sub;
 
-      if (pt_corr > kInclusivePtCut) {
-        h_dt_incl[icent]->Fill(dt);
-        h_t_incl[icent]->Fill(t_corr);
-        n_filled_incl[icent] += 1;
-        if (pass_mbd_mean_cut) {
-          h_t_mbdcut_incl[icent]->Fill(t_corr);
-          n_filled_t_mbdcut_incl[icent] += 1;
+      const double dijet_dEta = std::abs(leading_subjet_eta[r] - subleading_subjet_eta[r]);
+
+      for (int j = 0; j < nJetsSub[r]; ++j) {
+        if (std::abs(jet_sub_eta[r][j]) >= jet_eta_cut_r[r]) continue;
+        const double pt_corr = ApplyOOInSituJESCorrection(jet_sub_calib_pt[r][j], r);
+        const double t_corr =
+            jet_sub_mbd_time[r][j] - fits[r]->Eval(jet_sub_emcalfrac[r][j]);
+
+        const int ipt = find_timing_ptbin(pt_corr, isMB);
+        if (ipt >= 0) {
+          h_dt[r][icent][ipt]->Fill(dt);
+          n_filled[r][icent][ipt] += 1;
+          h_t[r][icent][ipt]->Fill(t_corr);
+          n_filled_t[r][icent][ipt] += 1;
+          if (pass_mbd_mean_cut) {
+            h_t_mbdcut[r][icent][ipt]->Fill(t_corr);
+            n_filled_t_mbdcut[r][icent][ipt] += 1;
+          }
         }
-        if (pass_mbd_mean_cut_tight) {
-          h_t_mbdcut1ns_incl_allcent->Fill(t_corr);
-          n_filled_t_mbdcut1ns_incl_allcent += 1;
-        }
-        if (pass_vz_tight) {
-          h_t_vzcut_incl_allcent->Fill(t_corr);
-          n_filled_t_vzcut_incl_allcent += 1;
-          if (std::abs(leading_subjet_eta)    < kEtaCutTight &&
-              std::abs(subleading_subjet_eta) < kEtaCutTight) {
-            h_t_vzetacut_incl_allcent->Fill(t_corr);
-            n_filled_t_vzetacut_incl_allcent += 1;
+
+        if (pt_corr > kInclusivePtCut) {
+          h_dt_incl[r][icent]->Fill(dt);
+          h_t_incl[r][icent]->Fill(t_corr);
+          n_filled_incl[r][icent] += 1;
+          if (pass_mbd_mean_cut) {
+            h_t_mbdcut_incl[r][icent]->Fill(t_corr);
+            n_filled_t_mbdcut_incl[r][icent] += 1;
+          }
+          if (pass_mbd_mean_cut_tight) {
+            h_t_mbdcut1ns_incl_allcent[r]->Fill(t_corr);
+            n_filled_t_mbdcut1ns_incl_allcent[r] += 1;
+          }
+          if (pass_vz_tight) {
+            h_t_vzcut_incl_allcent[r]->Fill(t_corr);
+            n_filled_t_vzcut_incl_allcent[r] += 1;
+            if (std::abs(leading_subjet_eta[r])    < kEtaCutTight &&
+                std::abs(subleading_subjet_eta[r]) < kEtaCutTight) {
+              h_t_vzetacut_incl_allcent[r]->Fill(t_corr);
+              n_filled_t_vzetacut_incl_allcent[r] += 1;
+            }
           }
         }
       }
-    }
 
-    // Event-level: fill leading + subleading subjet corrected timing into the
-    // Δη-binned LS overlay, gated by lead-jet p_T > kInclusivePtCut.
-    const double pt_lead_corr =
-        ApplyOOInSituJESCorrection(leading_subjet_pt_calib);
-    if (pt_lead_corr > kInclusivePtCut) {
-      h_t_LS_nom_incl_allcent->Fill(t_lead);
-      h_t_LS_nom_incl_allcent->Fill(t_sub);
-      h_dt_LS_nom_incl_allcent->Fill(dt);
-      n_filled_LS_nom += 2;
+      const double pt_lead_corr =
+          ApplyOOInSituJESCorrection(leading_subjet_pt_calib[r], r);
+      if (pt_lead_corr > kInclusivePtCut) {
+        h_t_LS_nom_incl_allcent[r]->Fill(t_lead);
+        h_t_LS_nom_incl_allcent[r]->Fill(t_sub);
+        h_dt_LS_nom_incl_allcent[r]->Fill(dt);
+        n_filled_LS_nom[r] += 2;
 
-      // v2 dt overlay: 3-bin |Δη_jet| split [<0.1, 0.1-0.3, ≥0.3]
-      if (dijet_dEta < kDEtaV2Lo) {
-        h_dt_LS_dEta_v2_lt01->Fill(dt);
-      } else if (dijet_dEta < kDEtaV2Hi) {
-        h_dt_LS_dEta_v2_01to03->Fill(dt);
-      } else {
-        h_dt_LS_dEta_v2_gt03->Fill(dt);
-      }
-      if (dijet_dEta < kDEtaSplit) {
-        h_t_LS_dEta_lt03_incl_allcent->Fill(t_lead);
-        h_t_LS_dEta_lt03_incl_allcent->Fill(t_sub);
-        h_dt_LS_dEta_lt03_incl_allcent->Fill(dt);
-        n_filled_LS_dEta_lt03 += 2;
-        if (std::abs(leading_subjet_eta)    < kEtaLeadSubleadCut &&
-            std::abs(subleading_subjet_eta) < kEtaLeadSubleadCut) {
-          h_t_LS_dEta_lt03_etaboth_incl_allcent->Fill(t_lead);
-          h_t_LS_dEta_lt03_etaboth_incl_allcent->Fill(t_sub);
-          h_dt_LS_dEta_lt03_etaboth_incl_allcent->Fill(dt);
-          n_filled_LS_dEta_lt03_etaboth += 2;
+        if (dijet_dEta < kDEtaV2Lo) {
+          h_dt_LS_dEta_v2_lt01[r]->Fill(dt);
+        } else if (dijet_dEta < kDEtaV2Hi) {
+          h_dt_LS_dEta_v2_01to03[r]->Fill(dt);
+        } else {
+          h_dt_LS_dEta_v2_gt03[r]->Fill(dt);
         }
-      } else {
-        h_t_LS_dEta_gt03_incl_allcent->Fill(t_lead);
-        h_t_LS_dEta_gt03_incl_allcent->Fill(t_sub);
-        h_dt_LS_dEta_gt03_incl_allcent->Fill(dt);
-        n_filled_LS_dEta_gt03 += 2;
+        if (dijet_dEta < kDEtaSplit) {
+          h_t_LS_dEta_lt03_incl_allcent[r]->Fill(t_lead);
+          h_t_LS_dEta_lt03_incl_allcent[r]->Fill(t_sub);
+          h_dt_LS_dEta_lt03_incl_allcent[r]->Fill(dt);
+          n_filled_LS_dEta_lt03[r] += 2;
+          if (std::abs(leading_subjet_eta[r])    < kEtaLeadSubleadCut &&
+              std::abs(subleading_subjet_eta[r]) < kEtaLeadSubleadCut) {
+            h_t_LS_dEta_lt03_etaboth_incl_allcent[r]->Fill(t_lead);
+            h_t_LS_dEta_lt03_etaboth_incl_allcent[r]->Fill(t_sub);
+            h_dt_LS_dEta_lt03_etaboth_incl_allcent[r]->Fill(dt);
+            n_filled_LS_dEta_lt03_etaboth[r] += 2;
+          }
+        } else {
+          h_t_LS_dEta_gt03_incl_allcent[r]->Fill(t_lead);
+          h_t_LS_dEta_gt03_incl_allcent[r]->Fill(t_sub);
+          h_dt_LS_dEta_gt03_incl_allcent[r]->Fill(dt);
+          n_filled_LS_dEta_gt03[r] += 2;
+        }
       }
     }
   }
@@ -1618,26 +1658,30 @@ void draw_dt_per_centrality(bool isMB)
   const std::string plot_dir = get_plot_dir(isMB);
   gSystem->mkdir(plot_dir.c_str(), true);
 
-  // Save raw hists for reference
+  // Save raw hists for reference (all R merged into one file)
   const std::string out_root =
       Form("%s/h_dijet1_subjet_dt_isMB%d.root", plot_dir.c_str(), isMB ? 1 : 0);
   TFile fout(out_root.c_str(), "RECREATE");
-  for (int ic = 0; ic < nCentBins; ++ic) {
-    for (int ip = 0; ip < nptbins; ++ip) {
-      h_dt[ic][ip]->Write();
+  for (int r = 0; r < kNR; ++r) {
+    for (int ic = 0; ic < nCentBins; ++ic) {
+      for (int ip = 0; ip < nptbins; ++ip) {
+        h_dt[r][ic][ip]->Write();
+      }
+      h_dt_incl[r][ic]->Write();
     }
-    h_dt_incl[ic]->Write();
   }
   fout.Close();
 
   const std::string out_root_t =
       Form("%s/h_dijet1_subjet_t_isMB%d.root", plot_dir.c_str(), isMB ? 1 : 0);
   TFile fout_t(out_root_t.c_str(), "RECREATE");
-  for (int ic = 0; ic < nCentBins; ++ic) {
-    for (int ip = 0; ip < nptbins; ++ip) {
-      h_t[ic][ip]->Write();
+  for (int r = 0; r < kNR; ++r) {
+    for (int ic = 0; ic < nCentBins; ++ic) {
+      for (int ip = 0; ip < nptbins; ++ip) {
+        h_t[r][ic][ip]->Write();
+      }
+      h_t_incl[r][ic]->Write();
     }
-    h_t_incl[ic]->Write();
   }
   fout_t.Close();
 
@@ -1645,76 +1689,80 @@ void draw_dt_per_centrality(bool isMB)
       Form("%s/h_dijet1_subjet_t_mbdmeancut3ns_isMB%d.root",
            plot_dir.c_str(), isMB ? 1 : 0);
   TFile fout_t_mbdcut(out_root_t_mbdcut.c_str(), "RECREATE");
-  for (int ic = 0; ic < nCentBins; ++ic) {
-    for (int ip = 0; ip < nptbins; ++ip) {
-      h_t_mbdcut[ic][ip]->Write();
+  for (int r = 0; r < kNR; ++r) {
+    for (int ic = 0; ic < nCentBins; ++ic) {
+      for (int ip = 0; ip < nptbins; ++ip) {
+        h_t_mbdcut[r][ic][ip]->Write();
+      }
+      h_t_mbdcut_incl[r][ic]->Write();
     }
-    h_t_mbdcut_incl[ic]->Write();
+    h_t_mbdcut1ns_incl_allcent[r]->Write();
   }
-  h_t_mbdcut1ns_incl_allcent->Write();
   fout_t_mbdcut.Close();
 
   const std::string out_root_vzetacut =
       Form("%s/h_dijet1_subjet_t_vzetacut_isMB%d.root",
            plot_dir.c_str(), isMB ? 1 : 0);
   TFile fout_vzetacut(out_root_vzetacut.c_str(), "RECREATE");
-  h_t_vzcut_incl_allcent                ->Write();
-  h_t_vzetacut_incl_allcent             ->Write();
-  h_t_LS_nom_incl_allcent               ->Write();
-  h_t_LS_dEta_lt03_incl_allcent         ->Write();
-  h_t_LS_dEta_gt03_incl_allcent         ->Write();
-  h_t_LS_dEta_lt03_etaboth_incl_allcent ->Write();
-  h_dt_LS_nom_incl_allcent               ->Write();
-  h_dt_LS_dEta_lt03_incl_allcent         ->Write();
-  h_dt_LS_dEta_gt03_incl_allcent         ->Write();
-  h_dt_LS_dEta_lt03_etaboth_incl_allcent ->Write();
-  h_dt_LS_dEta_v2_lt01                   ->Write();
-  h_dt_LS_dEta_v2_01to03                 ->Write();
-  h_dt_LS_dEta_v2_gt03                   ->Write();
+  for (int r = 0; r < kNR; ++r) {
+    h_t_vzcut_incl_allcent[r]                ->Write();
+    h_t_vzetacut_incl_allcent[r]             ->Write();
+    h_t_LS_nom_incl_allcent[r]               ->Write();
+    h_t_LS_dEta_lt03_incl_allcent[r]         ->Write();
+    h_t_LS_dEta_gt03_incl_allcent[r]         ->Write();
+    h_t_LS_dEta_lt03_etaboth_incl_allcent[r] ->Write();
+    h_dt_LS_nom_incl_allcent[r]               ->Write();
+    h_dt_LS_dEta_lt03_incl_allcent[r]         ->Write();
+    h_dt_LS_dEta_gt03_incl_allcent[r]         ->Write();
+    h_dt_LS_dEta_lt03_etaboth_incl_allcent[r] ->Write();
+    h_dt_LS_dEta_v2_lt01[r]                   ->Write();
+    h_dt_LS_dEta_v2_01to03[r]                 ->Write();
+    h_dt_LS_dEta_v2_gt03[r]                   ->Write();
+  }
   fout_vzetacut.Close();
 
-  draw_dt_plots(h_dt, n_filled, isMB, false);
-  draw_dt_plots(h_dt, n_filled, isMB, true);
-  draw_t_plots(h_t, n_filled_t, isMB, false);
-  draw_t_plots(h_t, n_filled_t, isMB, true);
-  draw_inclusive_plot(h_dt_incl, n_filled_incl, isMB, true,  false);
-  draw_inclusive_plot(h_dt_incl, n_filled_incl, isMB, true,  true);
-  draw_inclusive_plot(h_t_incl,  n_filled_incl, isMB, false, false);
-  draw_inclusive_plot(h_t_incl,  n_filled_incl, isMB, false, true);
-  draw_inclusive_fit_per_centrality(h_dt_incl, n_filled_incl, isMB, true);
-  draw_inclusive_fit_per_centrality(h_t_incl,  n_filled_incl, isMB, false);
+  for (int r = 0; r < kNR; ++r) {
+    draw_dt_plots(h_dt[r], n_filled[r], isMB, r, false);
+    draw_dt_plots(h_dt[r], n_filled[r], isMB, r, true);
+    draw_t_plots(h_t[r], n_filled_t[r], isMB, r, false);
+    draw_t_plots(h_t[r], n_filled_t[r], isMB, r, true);
+    draw_inclusive_plot(h_dt_incl[r], n_filled_incl[r], isMB, r, true,  false);
+    draw_inclusive_plot(h_dt_incl[r], n_filled_incl[r], isMB, r, true,  true);
+    draw_inclusive_plot(h_t_incl[r],  n_filled_incl[r], isMB, r, false, false);
+    draw_inclusive_plot(h_t_incl[r],  n_filled_incl[r], isMB, r, false, true);
+    draw_inclusive_fit_per_centrality(h_dt_incl[r], n_filled_incl[r], isMB, r, true);
+    draw_inclusive_fit_per_centrality(h_t_incl[r],  n_filled_incl[r], isMB, r, false);
 
-  draw_t_plots(h_t_mbdcut, n_filled_t_mbdcut, isMB, false, true);
-  draw_t_plots(h_t_mbdcut, n_filled_t_mbdcut, isMB, true,  true);
-  draw_inclusive_plot(h_t_mbdcut_incl, n_filled_t_mbdcut_incl, isMB, false, false, true);
-  draw_inclusive_plot(h_t_mbdcut_incl, n_filled_t_mbdcut_incl, isMB, false, true,  true);
-  draw_mbdcut_overlay_allcent(h_t_incl, h_t_mbdcut_incl,
-                              h_t_mbdcut1ns_incl_allcent.get(), isMB);
-  draw_vzetacut_overlay_allcent(h_t_incl,
-                                h_t_vzcut_incl_allcent.get(),
-                                h_t_vzetacut_incl_allcent.get(), isMB);
-  draw_dEta_overlay_allcent(h_t_LS_nom_incl_allcent.get(),
-                            h_t_LS_dEta_lt03_incl_allcent.get(),
-                            h_t_LS_dEta_gt03_incl_allcent.get(),
-                            h_t_LS_dEta_lt03_etaboth_incl_allcent.get(),
-                            isMB, false);
-  draw_dEta_overlay_allcent(h_dt_LS_nom_incl_allcent.get(),
-                            h_dt_LS_dEta_lt03_incl_allcent.get(),
-                            h_dt_LS_dEta_gt03_incl_allcent.get(),
-                            h_dt_LS_dEta_lt03_etaboth_incl_allcent.get(),
-                            isMB, true);
-  draw_dEta_overlay_v2_dt_allcent(h_dt_LS_nom_incl_allcent.get(),
-                                  h_dt_LS_dEta_v2_lt01.get(),
-                                  h_dt_LS_dEta_v2_01to03.get(),
-                                  h_dt_LS_dEta_v2_gt03.get(), isMB);
+    draw_t_plots(h_t_mbdcut[r], n_filled_t_mbdcut[r], isMB, r, false, true);
+    draw_t_plots(h_t_mbdcut[r], n_filled_t_mbdcut[r], isMB, r, true,  true);
+    draw_inclusive_plot(h_t_mbdcut_incl[r], n_filled_t_mbdcut_incl[r], isMB, r, false, false, true);
+    draw_inclusive_plot(h_t_mbdcut_incl[r], n_filled_t_mbdcut_incl[r], isMB, r, false, true,  true);
+    draw_mbdcut_overlay_allcent(h_t_incl[r], h_t_mbdcut_incl[r],
+                                h_t_mbdcut1ns_incl_allcent[r].get(), isMB, r);
+    draw_vzetacut_overlay_allcent(h_t_incl[r],
+                                  h_t_vzcut_incl_allcent[r].get(),
+                                  h_t_vzetacut_incl_allcent[r].get(), isMB, r);
+    draw_dEta_overlay_allcent(h_t_LS_nom_incl_allcent[r].get(),
+                              h_t_LS_dEta_lt03_incl_allcent[r].get(),
+                              h_t_LS_dEta_gt03_incl_allcent[r].get(),
+                              h_t_LS_dEta_lt03_etaboth_incl_allcent[r].get(),
+                              isMB, r, false);
+    draw_dEta_overlay_allcent(h_dt_LS_nom_incl_allcent[r].get(),
+                              h_dt_LS_dEta_lt03_incl_allcent[r].get(),
+                              h_dt_LS_dEta_gt03_incl_allcent[r].get(),
+                              h_dt_LS_dEta_lt03_etaboth_incl_allcent[r].get(),
+                              isMB, r, true);
+    draw_dEta_overlay_v2_dt_allcent(h_dt_LS_nom_incl_allcent[r].get(),
+                                    h_dt_LS_dEta_v2_lt01[r].get(),
+                                    h_dt_LS_dEta_v2_01to03[r].get(),
+                                    h_dt_LS_dEta_v2_gt03[r].get(), isMB, r);
+  }
 }
 
 }  // namespace
 
 void drawDijetSubjetMbdTimeDiff(int trigger_mode = 0, bool redraw_only = false)
 {
-  // trigger_mode: 0 = jet12 only, 1 = MB only, 2 = both
-  // redraw_only: skip the event loop and re-draw from cached h_dijet1_subjet_dt_isMB*.root
   gStyle->SetOptStat(0);
   gStyle->SetEndErrorSize(0);
 

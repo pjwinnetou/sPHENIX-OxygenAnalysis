@@ -137,8 +137,6 @@ int main(int argc, char* argv[])
   TRandom3* rnd = new TRandom3();
   rnd->SetSeed(jobIndex);
 
-  // SlowJet min pT = highPtCut: any jet that survives clustering already
-  // passes the event-level selection criterion.
   SlowJet slowJet(-1, 0.4, highPtCut, jetEtaMaxCut, 2);
 
   long double sumWAttempted  = 0;
@@ -168,8 +166,6 @@ int main(int argc, char* argv[])
     slowJet.analyze(pythia.event);
     if (slowJet.sizeJet() == 0) continue;
 
-    // Still need the |eta| check (SlowJet's etaMax filters constituents,
-    // not output jet axes).
     bool hasHighPtJet = false;
     for (int ij = 0; ij < slowJet.sizeJet(); ++ij) {
       if (std::fabs(slowJet.p(ij).eta()) < jetEtaMaxCut) {

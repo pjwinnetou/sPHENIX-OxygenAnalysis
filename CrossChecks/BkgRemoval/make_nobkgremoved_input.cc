@@ -6,18 +6,6 @@
 #include "TH1D.h"
 #include "TKey.h"
 
-// Build a "no bkg subtraction" clone of HistMaker/inputdatarecohist_jet_isMB0_dijet0.root.
-// HistMaker now multiplies the canonical h_sub_jet_pt_calib_cent_{all,0..3} by the
-// BkgPurity window-method purity (see MakeInputDataRecoHistJet.cpp around line 426),
-// and snapshots the pre-multiplication values under _mbdeffcorr aliases. To undo the
-// multiplication for the cross-check, replace those 5 canonical hists with their
-// _mbdeffcorr siblings; copy every other key through unchanged.
-//
-// The downstream chain (makeunfolding_baseline / makeunfolding /
-// check_unfold_iter_total_metric / get_final_spectra) reads only those 5 canonical
-// names from this file, so the bootstraps, JES variations, fine-binning, and _raw
-// hists do not need to be touched.
-
 void make_nobkgremoved_input()
 {
   const char* in_path  = "../../HistMaker/inputdatarecohist_jet_isMB0_dijet0.root";
@@ -50,8 +38,6 @@ void make_nobkgremoved_input()
     delete obj;
   }
 
-  // Pass 2: for each canonical name, write the _mbdeffcorr sibling under the
-  // canonical name.
   for (const std::string& target : canonical) {
     const std::string src_name = target + "_mbdeffcorr";
     TH1D* h = static_cast<TH1D*>(fin->Get(src_name.c_str()));

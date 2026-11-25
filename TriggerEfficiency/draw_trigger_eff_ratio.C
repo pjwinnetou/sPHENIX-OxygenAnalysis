@@ -22,10 +22,6 @@ static void style_hist(TH1D* h, int col, int marker, float msize = 1.1)
     h->SetLineWidth(2);
 }
 
-// Binomial ratio: r = num/den with sigma_r = sqrt(p(1-p)/N_den). Numerator
-// is a subset of denominator at the per-bin level (live18 implies the jet
-// also fills MB), so this is the correct error and avoids TH1::Divide("B")
-// edge cases when Sumw2 was enabled on the inputs.
 static void binomial_ratio_1d(const TH1D* num, const TH1D* den, TH1D* out)
 {
     for (int i = 1; i <= out->GetNbinsX(); ++i) {
@@ -152,8 +148,6 @@ void draw_trigger_eff_ratio(const char* infile = "trigger_eff_hists_part1.root",
         {"leadingjet_eta06","_lead06",  "leading jet, |#eta|<0.6"},
     };
 
-    // Run-exclusion variants. nominal = drops only the 5 always-bad runs;
-    // _excldip additionally drops the two dip-spike runs (82700, 82702).
     struct ExclVariant { const char* tag; const char* hsuffix; const char* label; };
     const ExclVariant excls[2] = {
         {"",        "",         ""},

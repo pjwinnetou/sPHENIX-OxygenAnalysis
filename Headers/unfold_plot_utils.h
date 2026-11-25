@@ -1,11 +1,6 @@
 #ifndef unfold_plot_utils_h
 #define unfold_plot_utils_h
 
-// Shared drawing utilities used by draw_unfold_baseline.cc,
-// derive_prior_weights_jer.cc, and any other unfolding plot code.
-// Requires Style_jaebeom.h (for drawText/SetLegendStyle) to be
-// included before this header.
-
 #include <algorithm>
 #include <cmath>
 #include <iostream>

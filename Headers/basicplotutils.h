@@ -13,6 +13,13 @@
 #include <cstdlib>
 #include <iostream>
 
+#if !defined(treesetting_h) && !defined(mbtreesetup_h)
+#include "jettreesetup.h"
+#endif
+#ifdef mbtreesetup_h
+static const int kNR = 6;
+#endif
+
 const int nCentBins=4;
 double centbins[nCentBins+1]={0,20,40,60,80};
 double mbdcharge_boundaries[nCentBins+1]={800, 80.3746, 47.2647, 26.1444, 12.8285};
@@ -87,6 +94,7 @@ double isohcalcut=5;
 double bdtcut = 0.05;
 
 float jet_eta_cut = 0.7;
+static const float jet_eta_cut_r[kNR] = { 0.8, 0.7, 0.6, 0.5, 0.4, 0.3};
 float jet_pt_cut_jettrig = 8;
 float jet_pt_cut_MBtrig = 5;
 float jet_energy_cut=5;
@@ -94,8 +102,8 @@ float jet_lead_pt_cut_jettrig = 8;
 float jet_lead_pt_cut_MBtrig = 5;
 float jet_time_cut_low = -7;
 float jet_time_cut_high = 5;
-constexpr float kSubJetMbdTimeCut = 2.0f;
-constexpr float kSubJetMbdTimeCutBkgSys = 1.0f;
+constexpr float kSubJetMbdTimeCut = 2.0;
+constexpr float kSubJetMbdTimeCutBkgSys = 1.0;
 
 auto FillDphiXjg = [](TH1* h_dphi_, TH1* h_xjg_, float dphi, float xjg)
 {
@@ -103,43 +111,61 @@ auto FillDphiXjg = [](TH1* h_dphi_, TH1* h_xjg_, float dphi, float xjg)
    if(dphi > 7.*M_PI/8.) h_xjg_->Fill(xjg);
 };
 
-auto FindCentBin = [](float mbd_charge_sum) -> int
+auto FindCentBin = [](int centbin) -> int
 {
-   for(int i=0; i<nCentBins; i++){
-      if(mbd_charge_sum < mbdcharge_boundaries[i] && mbd_charge_sum >= mbdcharge_boundaries[i+1]) return i;
-   }
-   return -1;
+   if (centbin < 0 || centbin >= 80) return -1;
+   return centbin / 20;
 };
 
-auto FindCentBinMC = [](float mbd_charge_sum) -> int
-{
-   const double mbd_charge_sum_scaled = mbd_charge_sum * GetMbdChargeSumScaleMC();
-   for(int i=0; i<nCentBins; i++){
-      if(mbd_charge_sum_scaled < mbdcharge_boundaries_mc[i] && mbd_charge_sum_scaled >= mbdcharge_boundaries_mc[i+1]) return i;
-   }
-   return -1;
-};
+auto FindCentBinMC = FindCentBin;
 
-double Ncoll[nCentBins] = {22.49 , 12.16, 6.02, 2.92};
+double Ncoll[nCentBins] = {22.697, 12.643, 6.210, 3.046};
 
-constexpr double kOOUncorrectedLumiPbInv = 52.423886e-03;
-constexpr double kOOInelasticCrossSectionMb = 1150.0;
-constexpr double kOOMbdTriggerEfficiency = 0.914;
-constexpr double kOOMbdVzNhitFraction = 0.920359;
+constexpr double kOOInelasticCrossSectionMb = 1189.0;
 constexpr double kPpInelasticCrossSectionMb = 42.0;
 constexpr double kPbPerMb = 1.0e9;
-constexpr double kOOTotalLumiPbInv = kOOUncorrectedLumiPbInv * kOOMbdVzNhitFraction;
-constexpr double kOOMbdVisibleCrossSectionMb = kOOInelasticCrossSectionMb * kOOMbdTriggerEfficiency;
-constexpr double kOOVisibleEventsMB = kOOUncorrectedLumiPbInv * kOOMbdVisibleCrossSectionMb * kPbPerMb;
-constexpr double kOOEventsMB = kOOVisibleEventsMB / kOOMbdTriggerEfficiency * kOOMbdVzNhitFraction;
-constexpr double kOOCentralFraction = 0.2;
+
+// 1) scaled MB counts, |vz| < 150 cm
+constexpr double kOOScaledMB = 163818339.;
+constexpr double kOOScaledMBCent[nCentBins] = {36456973., 36534441., 35839108., 32371155.};
+// 2) effective prescale, live/scaled
+constexpr double kOOPrescaleMB = 327.426872;
+constexpr double kOOPrescaleMBCent[nCentBins] = {326.716548, 326.689259, 327.606431, 327.711954};
+// 3) fraction with |vz| < 60 cm
+constexpr double kOOVzFractionMB = 0.94113147;
+constexpr double kOOVzFractionMBCent[nCentBins] = {0.94089704, 0.94144369, 0.94190026, 0.94172284};
+// 4) MBD MB trigger efficiency
+constexpr double kOOMbdTriggerEfficiency = 0.894684;
+constexpr double kOOMbdTriggerEfficiencyCent[nCentBins] = {0.998547, 1.000000, 0.981127, 0.884105};
+
+// Live MB events with |vz| < 60 cm: 5.0481e10 inclusive.
+constexpr double kOOLiveEventsMBVz60 = kOOScaledMB * kOOPrescaleMB * kOOVzFractionMB;
+constexpr double kOOLiveEventsMBCent[nCentBins] = {
+   kOOScaledMBCent[0] * kOOPrescaleMBCent[0] * kOOVzFractionMBCent[0],
+   kOOScaledMBCent[1] * kOOPrescaleMBCent[1] * kOOVzFractionMBCent[1],
+   kOOScaledMBCent[2] * kOOPrescaleMBCent[2] * kOOVzFractionMBCent[2],
+   kOOScaledMBCent[3] * kOOPrescaleMBCent[3] * kOOVzFractionMBCent[3]};
+
+constexpr double kOOEventsMB = kOOLiveEventsMBVz60 / kOOMbdTriggerEfficiency;
+constexpr double kOOEventsMBCent[nCentBins] = {
+   kOOLiveEventsMBCent[0] / kOOMbdTriggerEfficiencyCent[0],
+   kOOLiveEventsMBCent[1] / kOOMbdTriggerEfficiencyCent[1],
+   kOOLiveEventsMBCent[2] / kOOMbdTriggerEfficiencyCent[2],
+   kOOLiveEventsMBCent[3] / kOOMbdTriggerEfficiencyCent[3]};
+
+constexpr double kOOTotalLumiPbInv = kOOEventsMB / (kOOInelasticCrossSectionMb * kPbPerMb);
+constexpr double kOOTotalLumiPbInvCent[nCentBins] = {
+   kOOEventsMBCent[0] / (kOOInelasticCrossSectionMb * kPbPerMb),
+   kOOEventsMBCent[1] / (kOOInelasticCrossSectionMb * kPbPerMb),
+   kOOEventsMBCent[2] / (kOOInelasticCrossSectionMb * kPbPerMb),
+   kOOEventsMBCent[3] / (kOOInelasticCrossSectionMb * kPbPerMb)};
 constexpr double kJetEtaAcceptance = 1.4;
 constexpr double kOOJetTriggerScale = 256.0;
-constexpr double kNcollInclusive = 11.017;
+constexpr double kNcollInclusive = 9.2335;
 
 inline double OOSampledEventsForSelection(const int isel)
 {
-   return (isel == 0) ? kOOEventsMB : kOOEventsMB * kOOCentralFraction;
+   return (isel == 0) ? kOOEventsMB : kOOEventsMBCent[isel - 1];
 }
 
 inline double OOTaaPbInvForSelection(const int isel)
@@ -152,60 +178,28 @@ inline double OOCrossSectionNormForSelection(const int isel)
 {
    return (isel == 0)
        ? kOOTotalLumiPbInv * kOOJetTriggerScale
-       : kOOTotalLumiPbInv * kOOJetTriggerScale * kOOCentralFraction;
+       : kOOTotalLumiPbInvCent[isel - 1] * kOOJetTriggerScale;
 }
 
-inline const char* OOInSituJESFile()
-{
-   return "/sphenix/user/samfred/projects/gammajet/funcs/funcs_insitu.root";
-}
+static constexpr double jesNominal[7]      = {0.9066, 0.9244, 0.9270, 0.9269, 0.9281, 0.9256, 0.9469};
+static constexpr double jesTotalErrLow[7]  = {0.0216, 0.0301, 0.0221, 0.0132, 0.0132, 0.0125, 0.0187};
+static constexpr double jesTotalErrHigh[7] = {0.0285, 0.0322, 0.0254, 0.0262, 0.0208, 0.0210, 0.0239};
 
-inline const char* OOInSituJESFunctionName()
-{
-   return "insitu_R04";
-}
-
-inline TF1* GetOOInSituJESFunction()
-{
-   static TF1* cached_function = nullptr;
-   static bool attempted_load = false;
-   if (attempted_load) return cached_function;
-
-   attempted_load = true;
-   std::unique_ptr<TFile> fin(TFile::Open(OOInSituJESFile(), "READ"));
-   if (!fin || fin->IsZombie()) {
-      std::cerr << "WARNING: cannot open O+O in-situ JES file " << OOInSituJESFile() << std::endl;
-      return nullptr;
-   }
-
-   TF1* func = dynamic_cast<TF1*>(fin->Get(OOInSituJESFunctionName()));
-   if (!func) {
-      std::cerr << "WARNING: missing TF1 " << OOInSituJESFunctionName()
-                << " in " << OOInSituJESFile() << std::endl;
-      return nullptr;
-   }
-
-   cached_function = static_cast<TF1*>(func->Clone("insitu_R04_cached"));
-   return cached_function;
-}
-
-inline double ApplyOOInSituJESCorrection(const double pt)
+inline double ApplyOOInSituJESCorrection(const double pt, const int r_idx, const int variation = 0)
 {
    if (!(pt > 0.0) || !std::isfinite(pt)) return pt;
-
-   TF1* jes_func = GetOOInSituJESFunction();
-   if (!jes_func) return pt;
-
-   const double eval_pt = std::max(jes_func->GetXmin(), std::min(pt, jes_func->GetXmax()));
-   const double response = jes_func->Eval(eval_pt);
-   if (!(response > 0.0) || !std::isfinite(response)) return pt;
-
-   const double corrected_pt = pt / response;
-   return (corrected_pt > 0.0 && std::isfinite(corrected_pt)) ? corrected_pt : pt;
+   if (r_idx < 0 || r_idx >= kNR) {
+      std::cerr << "ApplyOOInSituJESCorrection: bad R index " << r_idx << std::endl;
+      return pt;
+   }
+   const int i = r_idx + 1;
+   double response = jesNominal[i];
+   if (variation > 0) response -= jesTotalErrLow[i];
+   if (variation < 0) response += jesTotalErrHigh[i];
+   return pt / response;
 }
 
 double ptbinjet_jettrig[] = {16,19,24,27,30,37,44,51,62,75};
-//double ptbinjet_calib_jettrig[] = {19,24,30,37,44,51,62,75};
 double ptbinjet_calib_jettrig[] = {16, 19, 24, 30, 36, 43, 51, 60};
 int n_ptbinjet_jettrig = sizeof(ptbinjet_jettrig)/sizeof(double) - 1;
 int n_ptbinjet_jettrig_calib = sizeof(ptbinjet_calib_jettrig)/sizeof(double) - 1;
@@ -218,8 +212,7 @@ double ptbinjet_calib_fine[] = {
 };
 int n_ptbinjet_calib_fine = sizeof(ptbinjet_calib_fine)/sizeof(double) - 1;
 
-//double ptbinjet_truth[] = {14,19,24,28,33,40,47,54,63,75};
-double ptbinjet_truth[] = {11, 15, 19, 24, 30, 36, 43, 51, 60, 70};
+double ptbinjet_truth[] = {7, 11, 15, 19, 24, 30, 36, 43, 51, 60, 70};
 int n_ptbinjet_truth = sizeof(ptbinjet_truth)/sizeof(double) - 1;
 
 double ptbinjet_MBtrig[] = {10,13,16,20,25,30,35};
@@ -235,9 +228,6 @@ double oo_inclusive_cross_section_unc = 0.037;
 double pplumiuncdown = 0.0913;
 double pplumiuncup = 0.0674;
 
-//=============================================================
-//For pp only
-//=============================================================
 double ptbinjet_calib_jettrig_pp[] = {19, 24, 30, 36, 43, 51, 60, 70, 81, 94};
 int n_ptbinjet_calib_jettrig_pp = sizeof(ptbinjet_calib_jettrig_pp)/sizeof(double) - 1;
 double ptbinjet_truth_pp[] = {7, 11, 15, 19, 24, 30, 36, 43, 51, 60, 70, 81, 94};

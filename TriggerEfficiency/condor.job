@@ -1,0 +1,10 @@
+Executable  = condor_script.sh
+Universe    = vanilla
+Input       = /dev/null
+Arguments   = $(chunk) 30
+Initialdir  = /sphenix/user/jpark4/Analysis/Oxygen/sPHENIX-OxygenAnalysis/TriggerEfficiency
+Output      = $(Initialdir)/log/$(chunk).out
+Error       = $(Initialdir)/log/$(chunk).err
+Log         = /tmp/jpark4/trigeff_$(chunk).log
+PeriodicHold  = (NumJobStarts>=1 && JobStatus == 1)
+Queue chunk from queue.list

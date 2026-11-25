@@ -9,7 +9,7 @@ using namespace std;
 
 void MakeNoPileupTemplate()
 {
-    const char *input_name = "../TTrees/Out_Pro001_pcdb001_MBonly_VtxCut150_run82525_merged.root";
+    const char *input_name = "/sphenix/tg/tg01/jets/jpark4/Run25OO/TTrees/DATA/merged/outtree_MBOnly_merged_run82525.root";
 
     TFile *f = TFile::Open(input_name);
     if (!f || f->IsZombie()) { cerr << "Failed to open " << input_name << endl; return; }
@@ -34,8 +34,7 @@ void MakeNoPileupTemplate()
         t->GetEntry(i);
         if (i % 100000 == 0) cout << "Processing " << i << " / " << nentries << " (" << 100.*i/nentries << "%)" << endl;
         if (ScaledTriggerBit[14] != 1) continue;
-        if (std::abs(vz) > 60.f) continue;
-        if (mbd_nhits_south < 1 || mbd_nhits_north < 1) continue;
+        if (std::abs(vz) > 60.) continue;
         h1->Fill(mbd_charge_south + mbd_charge_north);
     }
 

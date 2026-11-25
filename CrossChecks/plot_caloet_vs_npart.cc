@@ -1,8 +1,3 @@
-// plot_caloet_vs_npart.cc
-// Plots totalcalo_et (= totalemcal_et + totalihcal_et + totalohcal_et) vs npart
-// using pure MB O+O MC events, no reweighting.
-// Produces: profile (mean totalcalo_et per npart), 2D histogram, and 1D projection.
-// Output: caloet_vs_npart.root + caloet_vs_npart.pdf
 
 #include <cmath>
 #include <iostream>
@@ -23,10 +18,10 @@ void plot_caloet_vs_npart(const char* infile = "../TTrees/MC/outtree_MB_merged.r
   TChain* chain = new TChain("towerntup");
   chain->Add(infile);
 
-  Float_t  vz           = 0.f;
+  Float_t  vz           = 0.;
   Short_t  mbd_nhits_south = 0, mbd_nhits_north = 0;
-  Float_t  mbd_charge_sum_south = 0.f, mbd_charge_sum_north = 0.f;
-  Float_t  totalemcal_et = 0.f, totalihcal_et = 0.f, totalohcal_et = 0.f;
+  Float_t  mbd_charge_sum_south = 0., mbd_charge_sum_north = 0.;
+  Float_t  totalemcal_et = 0., totalihcal_et = 0., totalohcal_et = 0.;
   Int_t    npart = 0, ncoll = 0;
   Bool_t   isMinBias = false;
 
@@ -80,15 +75,15 @@ void plot_caloet_vs_npart(const char* infile = "../TTrees/MC/outtree_MB_merged.r
     chain->GetEntry(iev);
 
     // Basic event selection (same as analysis)
-    if (std::abs(vz) > 60.f) continue;
+    if (std::abs(vz) > 60.) continue;
     if (mbd_nhits_south < 1 || mbd_nhits_north < 1) continue;
 
     const float mbd_charge_sum = mbd_charge_sum_south + mbd_charge_sum_north;
-    if (mbd_charge_sum > 200.f) continue;  // same cut as jet analysis
-    if (mbd_charge_sum < 1.f)   continue;  // remove noise
+    if (mbd_charge_sum > 200.) continue;  // same cut as jet analysis
+    if (mbd_charge_sum < 1.)   continue;  // remove noise
 
     const float totalcalo_et = totalemcal_et + totalihcal_et + totalohcal_et;
-    if (totalcalo_et < 0.f || !std::isfinite(totalcalo_et)) continue;
+    if (totalcalo_et < 0. || !std::isfinite(totalcalo_et)) continue;
     if (npart <= 0) continue;
 
     h2->Fill(npart, totalcalo_et);

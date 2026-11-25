@@ -14,6 +14,7 @@
 #include "/sphenix/user/jpark4/Utility/Style_jaebeom.h"
 #include "../Headers/basicplotutils.h"
 #include "../Headers/analysiscuts.h"
+#include "../Headers/jettreesetup.h"
 
 void drawBkgPurity(bool isMB = false, bool applyEmcalFracCut = false, bool windowOnly = true)
 {
@@ -28,16 +29,15 @@ void drawBkgPurity(bool isMB = false, bool applyEmcalFracCut = false, bool windo
     TFile *fratio = TFile::Open(Form("../Corrections/comparison_dijet_eff_ratios%s.root", emfrac_tag.c_str()), "READ");
     if (!fratio || fratio->IsZombie()) { std::cerr << "Cannot open comparison_dijet_eff_ratios\n"; return; }
 
-    // Window-method purity stat error: FitBkgPurity writes purity_err=0, so compute
-    // here on the fly from timing-window integrals + eff-ratio uncertainty.
-    //   purity = N_dijet_win / (eff_ratio * N_nodijet_win)
-    //   (delta purity / purity)^2 = 1/N_dijet + 1/N_nodijet + (sigma_r / r)^2
+  for (int r_idx = 0; r_idx < kNR; ++r_idx) {
+    const char* rs = kJetRSuffix[r_idx];
+
     auto compute_window_pur_err = [&](int ipt, int ic, double purity_val) -> double {
         const std::string cent_lbl = (ic == nCentBins) ? std::string("all") : Form("cent%d", ic);
-        const std::string ratio_name = (ic == nCentBins) ? std::string("h_efficiency_reco_ratio")
-                                                          : Form("h_efficiency_reco_ratio_cent%d", ic);
-        TH1D *hd = (TH1D*)fhist->Get(Form("h_nodijet_pt%d_%s", ipt, cent_lbl.c_str()));
-        TH1D *hj = (TH1D*)fhist->Get(Form("h_dijet_pt%d_%s",   ipt, cent_lbl.c_str()));
+        const std::string ratio_name = (ic == nCentBins) ? Form("h_efficiency_reco_ratio_%s", rs)
+                                                          : Form("h_efficiency_reco_ratio_cent%d_%s", ic, rs);
+        TH1D *hd = (TH1D*)fhist->Get(Form("h_nodijet_pt%d_%s_%s", ipt, cent_lbl.c_str(), rs));
+        TH1D *hj = (TH1D*)fhist->Get(Form("h_dijet_pt%d_%s_%s",   ipt, cent_lbl.c_str(), rs));
         TH1D *hr = (TH1D*)fratio->Get(ratio_name.c_str());
         if (!hd || !hj || !hr || purity_val <= 0) return 0.0;
         const double twin_lo = -kSubJetMbdTimeCut;
@@ -58,10 +58,10 @@ void drawBkgPurity(bool isMB = false, bool applyEmcalFracCut = false, bool windo
         return purity_val * std::sqrt(rel2);
     };
 
-    TTree *t_m1 = (TTree*)ffit->Get("t_method1");
-    TTree *t_m2 = (TTree*)ffit->Get("t_method2");
-    TTree *t_m2b = (TTree*)ffit->Get("t_method2b");
-    TTree *t_mw = (TTree*)ffit->Get("t_method_window");
+    TTree *t_m1 = (TTree*)ffit->Get(Form("t_method1_%s", rs));
+    TTree *t_m2 = (TTree*)ffit->Get(Form("t_method2_%s", rs));
+    TTree *t_m2b = (TTree*)ffit->Get(Form("t_method2b_%s", rs));
+    TTree *t_mw = (TTree*)ffit->Get(Form("t_method_window_%s", rs));
 
     const int nptbins     = n_ptbinjet_jettrig_calib;
     const int ncent_total = nCentBins + 1;
@@ -75,9 +75,6 @@ void drawBkgPurity(bool isMB = false, bool applyEmcalFracCut = false, bool windo
     double spx = 0.14, spy = 0.88, spdiff = 0.07;
     double xpos = 0.14, ypos = 0.74, ydiff = 0.06;
 
-    // -----------------------------------------------------------------------
-    // Helper: draw one template fit pad
-    // -----------------------------------------------------------------------
     auto draw_fit_pad = [&](TVirtualPad* pad,
                             TH1D* h_data, TH1D* h_sig, TH1D* h_bkg,
                             double f_sig, double f_bkg, double purity,
@@ -129,7 +126,6 @@ void drawBkgPurity(bool isMB = false, bool applyEmcalFracCut = false, bool windo
         ht->Draw("HIST same");
         h_data->Draw("EP same");
 
-        // Timing window lines at ±kSubJetMbdTimeCut (corrected time)
         TLine *ll = new TLine(-kSubJetMbdTimeCut, 0, -kSubJetMbdTimeCut, h_data->GetMaximum()*0.6);
         TLine *lr = new TLine( kSubJetMbdTimeCut, 0,  kSubJetMbdTimeCut, h_data->GetMaximum()*0.6);
         ll->SetLineStyle(2); ll->SetLineColor(kGray+1); ll->Draw();
@@ -153,9 +149,6 @@ void drawBkgPurity(bool isMB = false, bool applyEmcalFracCut = false, bool windo
         }
     };
 
-    // -----------------------------------------------------------------------
-    // Helper: read fit result for one (ipt, ic) from TTree
-    // -----------------------------------------------------------------------
     auto get_fit_result = [&](TTree* tr, int ipt, int ic,
                                float &f_sig, float &f_sig_err,
                                float &f_bkg, float &purity)
@@ -184,18 +177,15 @@ void drawBkgPurity(bool isMB = false, bool applyEmcalFracCut = false, bool windo
         }
     };
 
-    // -----------------------------------------------------------------------
-    // Canvas 1: Template fits — one canvas per pT bin, 5 pads (cent0-3 + inclusive)
-    // -----------------------------------------------------------------------
     for (int ipt = 0; ipt < nptbins; ipt++) {
-        TCanvas *c_fits = new TCanvas(Form("c_fits_pt%d", ipt), "", 1400, 500);
+        TCanvas *c_fits = new TCanvas(Form("c_fits_pt%d_%s", ipt, rs), "", 1400, 500);
         c_fits->Divide(5, 1, 0.001, 0.001);
 
         float pt_lo = ptbinjet_calib_jettrig[ipt];
         float pt_hi = ptbinjet_calib_jettrig[ipt + 1];
 
         for (int ic = 0; ic < ncent_total; ic++) {
-            std::string tag = Form("pt%d_%s", ipt, cent_tag(ic).c_str());
+            std::string tag = Form("pt%d_%s_%s", ipt, cent_tag(ic).c_str(), rs);
 
             TH1D* h_data = (TH1D*)fhist->Get(Form("h_nodijet_%s",   tag.c_str()));
             TH1D* h_sig  = (TH1D*)fhist->Get(Form("h_dijet_%s",     tag.c_str()));
@@ -208,23 +198,20 @@ void drawBkgPurity(bool isMB = false, bool applyEmcalFracCut = false, bool windo
             draw_fit_pad(c_fits->cd(ic + 1), h_data, h_sig, h_bkg,
                          f_sig, f_bkg, purity, cent_label[ic], pt_lo, pt_hi, ic == 0);
         }
-        c_fits->SaveAs(Form("%s/c_template_fit_pt%d.pdf", plot_dir.c_str(), ipt));
+        c_fits->SaveAs(Form("%s/c_template_fit_pt%d_%s.pdf", plot_dir.c_str(), ipt, rs));
         delete c_fits;
     }
 
-    // -----------------------------------------------------------------------
-    // Canvas 2: Purity vs pT (inclusive centrality, method 1 + method 2 + method 2b)
-    // -----------------------------------------------------------------------
     const int ic_incl = nCentBins;
 
     TGraphErrors *g_pur_m1 = new TGraphErrors();
     TGraphErrors *g_pur_m2 = new TGraphErrors();
     TGraphErrors *g_pur_m2b = new TGraphErrors();
     TGraphErrors *g_pur_mw = new TGraphErrors();
-    g_pur_m1->SetName("g_purity_m1_all");
-    g_pur_m2->SetName("g_purity_m2_all");
-    g_pur_m2b->SetName("g_purity_m2b_all");
-    g_pur_mw->SetName("g_purity_mw_all");
+    g_pur_m1->SetName(Form("g_purity_m1_all_%s", rs));
+    g_pur_m2->SetName(Form("g_purity_m2_all_%s", rs));
+    g_pur_m2b->SetName(Form("g_purity_m2b_all_%s", rs));
+    g_pur_mw->SetName(Form("g_purity_mw_all_%s", rs));
 
     int ipt_tree, ic_tree, ok_tree;
     float ptlo_tree, pthi_tree, fsig_tree, fsig_err_tree, fbkg_tree, fbkg_err_tree, pur_tree, pur_err_tree;
@@ -295,12 +282,12 @@ void drawBkgPurity(bool isMB = false, bool applyEmcalFracCut = false, bool windo
         }
     }
 
-    TCanvas *c_pur = new TCanvas("c_purity_vs_pt", "", 700, 600);
+    TCanvas *c_pur = new TCanvas(Form("c_purity_vs_pt_%s", rs), "", 700, 600);
     c_pur->SetLeftMargin(0.14); c_pur->SetBottomMargin(0.14);
     c_pur->SetRightMargin(0.05); c_pur->SetTopMargin(0.06);
     c_pur->SetTicks(1,1);
 
-    TH1D *hdummy = new TH1D("hdummy_pur","", 1, 15, 60);
+    TH1D *hdummy = new TH1D(Form("hdummy_pur_%s", rs),"", 1, 15, 60);
     hdummy->GetYaxis()->SetRangeUser(0, 1.2);
     hdummy->GetXaxis()->SetTitle("p_{T}^{calib. reco} (GeV)");
     hdummy->GetYaxis()->SetTitle(Form("Purity (%s)", CorrTimingCutLabel().c_str()));
@@ -354,20 +341,17 @@ void drawBkgPurity(bool isMB = false, bool applyEmcalFracCut = false, bool windo
     drawText("0-100\%", xpos, ypos - 3 * ydiff, 1, 14);
 
     const std::string all_suffix = windowOnly ? "_subtrac" : "";
-    c_pur->SaveAs(Form("%s/c_purity_vs_pt%s_all.pdf", plot_dir.c_str(), all_suffix.c_str()));
+    c_pur->SaveAs(Form("%s/c_purity_vs_pt%s_all_%s.pdf", plot_dir.c_str(), all_suffix.c_str(), rs));
 
-    // -----------------------------------------------------------------------
-    // Canvas 3: Purity vs pT in centrality bins (method 1 + method 2)
-    // -----------------------------------------------------------------------
     for (int ic = 0; ic < nCentBins; ic++) {
         TGraphErrors *g_pur_cent_m1 = new TGraphErrors();
         TGraphErrors *g_pur_cent_m2 = new TGraphErrors();
         TGraphErrors *g_pur_cent_m2b = new TGraphErrors();
         TGraphErrors *g_pur_cent_mw = new TGraphErrors();
-        g_pur_cent_m1->SetName(Form("g_purity_m1_cent%d", ic));
-        g_pur_cent_m2->SetName(Form("g_purity_m2_cent%d", ic));
-        g_pur_cent_m2b->SetName(Form("g_purity_m2b_cent%d", ic));
-        g_pur_cent_mw->SetName(Form("g_purity_mw_cent%d", ic));
+        g_pur_cent_m1->SetName(Form("g_purity_m1_cent%d_%s", ic, rs));
+        g_pur_cent_m2->SetName(Form("g_purity_m2_cent%d_%s", ic, rs));
+        g_pur_cent_m2b->SetName(Form("g_purity_m2b_cent%d_%s", ic, rs));
+        g_pur_cent_mw->SetName(Form("g_purity_mw_cent%d_%s", ic, rs));
 
         set_branches(t_m1);
         for (Long64_t i = 0; i < t_m1->GetEntries(); i++) {
@@ -421,12 +405,12 @@ void drawBkgPurity(bool isMB = false, bool applyEmcalFracCut = false, bool windo
             }
         }
 
-        TCanvas *c_pur_cent = new TCanvas(Form("c_purity_vs_pt_cent%d", ic), "", 700, 600);
+        TCanvas *c_pur_cent = new TCanvas(Form("c_purity_vs_pt_cent%d_%s", ic, rs), "", 700, 600);
         c_pur_cent->SetLeftMargin(0.14); c_pur_cent->SetBottomMargin(0.14);
         c_pur_cent->SetRightMargin(0.05); c_pur_cent->SetTopMargin(0.06);
         c_pur_cent->SetTicks(1,1);
 
-        TH1D *hdummy_cent = new TH1D(Form("hdummy_pur_cent%d", ic), "", 1, 15, 60);
+        TH1D *hdummy_cent = new TH1D(Form("hdummy_pur_cent%d_%s", ic, rs), "", 1, 15, 60);
         hdummy_cent->GetYaxis()->SetRangeUser(0, 1.2);
         hdummy_cent->GetXaxis()->SetTitle("Calib. jet p_{T} (GeV)");
         hdummy_cent->GetYaxis()->SetTitle(Form("Purity (%s)", CorrTimingCutLabel().c_str()));
@@ -475,8 +459,9 @@ void drawBkgPurity(bool isMB = false, bool applyEmcalFracCut = false, bool windo
         drawText(cent_label[ic].c_str(), xpos, ypos - 3 * ydiff, 1, 14);
 
         const std::string cent_suffix = windowOnly ? "_subtrac" : "";
-        c_pur_cent->SaveAs(Form("%s/c_purity_vs_pt%s_cent%d.pdf", plot_dir.c_str(), cent_suffix.c_str(), ic));
+        c_pur_cent->SaveAs(Form("%s/c_purity_vs_pt%s_cent%d_%s.pdf", plot_dir.c_str(), cent_suffix.c_str(), ic, rs));
     }
+  } // end per-R loop
 
     fhist->Close();
     ffit->Close();

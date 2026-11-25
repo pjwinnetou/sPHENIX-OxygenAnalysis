@@ -1,12 +1,3 @@
-// pT-binned twin of compare_mbdeff_dijet.cc. Overlay MBD-efficiency-vs-calibrated-pT
-// (heffall_pt_*) for dijet0 vs dijet1 per centrality.
-// Reads:
-//   mbdeff_dijet0.root  (heffall_pt_{cent0..3,all})
-//   mbdeff_dijet1.root  (same)
-// Writes:
-//   compare_mbdeff_dijet0_vs_dijet1_pt.pdf  (multi-page PDF, one page per cent)
-//   compare_mbdeff_dijet0_vs_dijet1_pt.root (histograms)
-//   plots_mbdeff_dijet_compare_pt/c_mbdeff_compare_*.pdf  (one PDF per cent)
 
 #include <iostream>
 #include <string>

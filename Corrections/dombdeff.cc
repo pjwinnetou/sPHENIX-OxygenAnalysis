@@ -22,22 +22,6 @@
 
 using namespace std;
 
-// MBD trigger-efficiency, event-level (one entry per event).
-//
-// Per event:
-//   1. Pick leading subjet by energy with |eta|<0.7 and -5 ns < jet_sub_time < 0 ns
-//      (raw jet_sub_time, no MBD-t0 subtraction).
-//   2. Fill hdenall_* with the leading subjet E (and pT) always; fill hnumall_*
-//      only if the event has MBD coincidence (vz>-990 && north>0 && south>0).
-//
-// Histogram names hnumall_* / hdenall_* / heffall_* are preserved so that
-// fit_mbdeff_effall.C and the HistMaker consumers do not need any change.
-// Semantic shift: they now count events keyed on the leading-jet quantities,
-// no longer per-jet.
-//
-// applyDijetCut=false  → no dijet filter (inclusive, "dijet0").
-// applyDijetCut=true   → keep only events passing passes_dijet_selection().
-
 namespace {
 
 constexpr const char* kInputFile =
@@ -137,27 +121,29 @@ bool run_range(Long64_t start, Long64_t end, HistSet& hs,
     }
 
     t->SetBranchStatus("*", 0);
-    for (const char* b : {"vz","mbd_charge_sum","mbd_nhits_north","mbd_nhits_south",
-                          "nJetsSub","jet_sub_e","jet_sub_eta","jet_sub_phi",
-                          "jet_sub_time","jet_sub_calib_pt"}) {
+    for (const char* b : {"vz","mbd_charge_sum","centbin","mbd_nhits_north","mbd_nhits_south",
+                          "nJetsSub_r04","jet_sub_r04_e","jet_sub_r04_eta","jet_sub_r04_phi",
+                          "jet_sub_r04_time","jet_sub_r04_calib_pt"}) {
         t->SetBranchStatus(b, 1);
     }
 
     Float_t   vz, mbd_charge_sum;
+    Int_t     centbin;
     Short_t   mbd_nhits_north, mbd_nhits_south, nJetsSub;
     Float_t   jet_sub_e[300], jet_sub_eta[300], jet_sub_phi[300],
               jet_sub_time[300], jet_sub_calib_pt[300];
 
-    t->SetBranchAddress("vz",                &vz);
-    t->SetBranchAddress("mbd_charge_sum",    &mbd_charge_sum);
-    t->SetBranchAddress("mbd_nhits_north",   &mbd_nhits_north);
-    t->SetBranchAddress("mbd_nhits_south",   &mbd_nhits_south);
-    t->SetBranchAddress("nJetsSub",          &nJetsSub);
-    t->SetBranchAddress("jet_sub_e",         jet_sub_e);
-    t->SetBranchAddress("jet_sub_eta",       jet_sub_eta);
-    t->SetBranchAddress("jet_sub_phi",       jet_sub_phi);
-    t->SetBranchAddress("jet_sub_time",      jet_sub_time);
-    t->SetBranchAddress("jet_sub_calib_pt",  jet_sub_calib_pt);
+    t->SetBranchAddress("vz",                    &vz);
+    t->SetBranchAddress("mbd_charge_sum",        &mbd_charge_sum);
+    t->SetBranchAddress("centbin",               &centbin);
+    t->SetBranchAddress("mbd_nhits_north",       &mbd_nhits_north);
+    t->SetBranchAddress("mbd_nhits_south",       &mbd_nhits_south);
+    t->SetBranchAddress("nJetsSub_r04",          &nJetsSub);
+    t->SetBranchAddress("jet_sub_r04_e",         jet_sub_e);
+    t->SetBranchAddress("jet_sub_r04_eta",       jet_sub_eta);
+    t->SetBranchAddress("jet_sub_r04_phi",       jet_sub_phi);
+    t->SetBranchAddress("jet_sub_r04_time",      jet_sub_time);
+    t->SetBranchAddress("jet_sub_r04_calib_pt",  jet_sub_calib_pt);
 
     const Long64_t nentries = t->GetEntries();
     if (end > nentries) end = nentries;
@@ -172,22 +158,18 @@ bool run_range(Long64_t start, Long64_t end, HistSet& hs,
 
         if (applyDijetCut && !passes_dijet_selection(nJetsSub, jet_sub_e, jet_sub_phi)) continue;
 
-        const int thiscentbin = FindCentBin(mbd_charge_sum);
+        const int thiscentbin = FindCentBin(centbin);
         const bool mbd_coincidence = (vz > -990 && mbd_nhits_north > 0 && mbd_nhits_south > 0);
 
-        // Leading subjet (max E) with |eta|<0.7 and -5 ns < jet_sub_time < 0 ns.
-        // Raw jet_sub_time is used (no MBD-t0 subtraction): the denominator
-        // includes events without MBD coincidence where mbd_mean_time is
-        // undefined. The window is asymmetric to track the prompt jet peak.
         int leadidx = -1;
-        float maxe = -1.0f;
+        float maxe = -1.0;
         for (int j = 0; j < nJetsSub; ++j) {
-            if (std::abs(jet_sub_eta[j]) >= 0.7f) continue;
+            if (std::abs(jet_sub_eta[j]) >= 0.7) continue;
             if (jet_sub_e[j] > maxe) { maxe = jet_sub_e[j]; leadidx = j; }
         }
         if (leadidx < 0) continue;
         const double t_lead = jet_sub_time[leadidx];
-        if (TMath::IsNaN(t_lead) || t_lead <= -5.0f || t_lead >= 0.0f) continue;
+        if (TMath::IsNaN(t_lead) || t_lead <= -5.0 || t_lead >= 0.0) continue;
 
         const float e_lead  = jet_sub_e[leadidx];
         const float pt_lead = jet_sub_calib_pt[leadidx];

@@ -18,8 +18,8 @@ namespace
    constexpr const char* kMainFile     = "../../Skimmer/outree_skimppjet_run53831only.root";
    constexpr const char* kPpOldPattern = "../../TTrees/Data/ppData/Ana521_2025p007_v001_VtxCut60_dst_jet-00053831-*/outtree_*.root";
 
-   constexpr float kVzCut     = 60.0f;
-   constexpr float kJetEtaCut = 0.7f;
+   constexpr float kVzCut     = 60.0;
+   constexpr float kJetEtaCut = 0.7;
    constexpr int   kMaxJets   = 10000;
 
    constexpr double kXmin = 19.0;

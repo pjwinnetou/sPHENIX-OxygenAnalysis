@@ -16,7 +16,7 @@
 
 using namespace std;
 
-static const char *kInputFilePattern = "../TTrees/Data/Pro001_pcdb001_v001_VtxCut0_dst_calofitting*part*/*.root";
+static const char *kInputFilePattern = "/sphenix/tg/tg01/jets/jpark4/Run25OO/TTrees/DATA/Pro001_pcdb001_v001_VtxCut0_dst_calofitting*part*/*.root";
 static const char *kInputFileList = "input_filelist_nonMBOnly.txt";
 
 static bool make_input_filelist()
@@ -122,7 +122,7 @@ static void setup_input_tree(TTree *t)
 {
     t->SetBranchStatus("*", 0);
 
-    const char *branches[] = {
+    const char *event_branches[] = {
         "RunNumber",
         "vz",
         "centbin",
@@ -132,39 +132,46 @@ static void setup_input_tree(TTree *t)
         "mbd_charge_north",
         "mbd_mean_time",
         "ScaledTriggerBit",
-        "nJets",
-        "nJetsSub",
-        "jet_sub_e",
-        "jet_sub_pt",
-        "jet_sub_eta",
-        "jet_sub_phi",
-        "jet_sub_meantime",
-        "jetfrac_sub_emcal",
-        "jet_sub_calib_pt"
     };
-
-    for(const char *branch : branches){
-        t->SetBranchStatus(branch, 1);
+    for(const char *b : event_branches){
+        t->SetBranchStatus(b, 1);
     }
 
-    t->SetBranchAddress("RunNumber", &RunNumber, &b_RunNumber);
-    t->SetBranchAddress("vz", &vz, &b_vz);
-    t->SetBranchAddress("centbin", &centbin, &b_centbin);
-    t->SetBranchAddress("mbd_nhits_south", &mbd_nhits_south, &b_mbd_nhits_south);
-    t->SetBranchAddress("mbd_nhits_north", &mbd_nhits_north, &b_mbd_nhits_north);
-    t->SetBranchAddress("mbd_charge_south", &mbd_charge_south, &b_mbd_charge_south);
-    t->SetBranchAddress("mbd_charge_north", &mbd_charge_north, &b_mbd_charge_north);
-    t->SetBranchAddress("mbd_mean_time", &mbd_mean_time, &b_mbd_mean_time);
-    t->SetBranchAddress("ScaledTriggerBit", ScaledTriggerBit, &b_ScaledTriggerBit);
-    t->SetBranchAddress("nJets", &nJets, &b_nJets);
-    t->SetBranchAddress("nJetsSub", &nJetsSub, &b_nJetsSub);
-    t->SetBranchAddress("jet_sub_e", jet_sub_e, &b_jet_sub_e);
-    t->SetBranchAddress("jet_sub_pt", jet_sub_pt, &b_jet_sub_pt);
-    t->SetBranchAddress("jet_sub_eta", jet_sub_eta, &b_jet_sub_eta);
-    t->SetBranchAddress("jet_sub_phi", jet_sub_phi, &b_jet_sub_phi);
-    t->SetBranchAddress("jet_sub_meantime", jet_sub_meantime, &b_jet_sub_meantime);
-    t->SetBranchAddress("jetfrac_sub_emcal", jetfrac_sub_emcal, &b_jetfrac_sub_emcal);
-    t->SetBranchAddress("jet_sub_calib_pt", jet_sub_calib_pt, &b_jet_sub_calib_pt);
+    t->SetBranchAddress("RunNumber",        &RunNumber,        &b_RunNumber);
+    t->SetBranchAddress("vz",                &vz,                &b_vz);
+    t->SetBranchAddress("centbin",           &centbin,           &b_centbin);
+    t->SetBranchAddress("mbd_nhits_south",   &mbd_nhits_south,   &b_mbd_nhits_south);
+    t->SetBranchAddress("mbd_nhits_north",   &mbd_nhits_north,   &b_mbd_nhits_north);
+    t->SetBranchAddress("mbd_charge_south",  &mbd_charge_south,  &b_mbd_charge_south);
+    t->SetBranchAddress("mbd_charge_north",  &mbd_charge_north,  &b_mbd_charge_north);
+    t->SetBranchAddress("mbd_mean_time",     &mbd_mean_time,     &b_mbd_mean_time);
+    t->SetBranchAddress("ScaledTriggerBit",  ScaledTriggerBit,   &b_ScaledTriggerBit);
+
+    for(int r=0; r<kNR; ++r){
+        const char *s = kJetRSuffix[r];
+        const char *jet_branches[] = {
+            Form("nJetsSub_%s",s),
+            Form("jet_sub_%s_e",s),
+            Form("jet_sub_%s_pt",s),
+            Form("jet_sub_%s_eta",s),
+            Form("jet_sub_%s_phi",s),
+            Form("jet_sub_%s_meantime",s),
+            Form("jet_sub_%s_calib_pt",s),
+            Form("jetfrac_sub_%s_emcal",s),
+        };
+        for(const char *b : jet_branches){
+            t->SetBranchStatus(b, 1);
+        }
+
+        t->SetBranchAddress(Form("nJetsSub_%s",s),         &nJetsSub[r],         &b_nJetsSub[r]);
+        t->SetBranchAddress(Form("jet_sub_%s_e",s),        jet_sub_e[r],         &b_jet_sub_e[r]);
+        t->SetBranchAddress(Form("jet_sub_%s_pt",s),       jet_sub_pt[r],        &b_jet_sub_pt[r]);
+        t->SetBranchAddress(Form("jet_sub_%s_eta",s),      jet_sub_eta[r],       &b_jet_sub_eta[r]);
+        t->SetBranchAddress(Form("jet_sub_%s_phi",s),      jet_sub_phi[r],       &b_jet_sub_phi[r]);
+        t->SetBranchAddress(Form("jet_sub_%s_meantime",s), jet_sub_meantime[r],  &b_jet_sub_meantime[r]);
+        t->SetBranchAddress(Form("jet_sub_%s_calib_pt",s), jet_sub_calib_pt[r],  &b_jet_sub_calib_pt[r]);
+        t->SetBranchAddress(Form("jetfrac_sub_%s_emcal",s),jetfrac_sub_emcal[r], &b_jetfrac_sub_emcal[r]);
+    }
 }
 
 static bool skimjet_trigger_chunk(bool isMB, int chunk, int files_per_chunk)
@@ -183,101 +190,62 @@ static bool skimjet_trigger_chunk(bool isMB, int chunk, int files_per_chunk)
                                trigger_str.c_str(), chunk, first_file, last_file),"recreate");
     TTree *wt = new TTree("tree","");
 
-    Float16_t _vz;
-    Int_t     _centbin;
     Int_t     runnumber;
-    Float16_t _mbd_charge_sum;
-    Float16_t _mbd_mean_time;
+    Float_t   _vz;
+    Int_t     _centbin;
+    Float_t   _mbd_charge_sum;
+    Float_t   _mbd_mean_time;
     Short_t   _mbd_nhits_north;
     Short_t   _mbd_nhits_south;
 
-    Float16_t leading_jet_e;
-    Float16_t leading_jet_pt;
-    Float16_t leading_jet_eta;
-    Float16_t leading_jet_phi;
-    Float16_t leading_jet_time;
-    Float16_t leading_jet_mbd_time;
+    Float_t leading_subjet_e[kNR];
+    Float_t leading_subjet_pt[kNR];
+    Float_t leading_subjet_eta[kNR];
+    Float_t leading_subjet_phi[kNR];
+    Float_t leading_subjet_time[kNR];
+    Float_t leading_subjet_mbd_time[kNR];
+    Float_t leading_subjet_pt_calib[kNR];
 
-    Float16_t leading_subjet_e;
-    Float16_t leading_subjet_pt;
-    Float16_t leading_subjet_eta;
-    Float16_t leading_subjet_phi;
-    Float16_t leading_subjet_time;
-    Float16_t leading_subjet_mbd_time;
-    Float16_t subleading_jet_pt;
-    Float16_t subleading_jet_eta;
-    Float16_t subleading_jet_phi;
-    Float16_t subleading_jet_time;
-    Float16_t subleading_jet_mbd_time;
+    static Short_t   nJetsSub_out[kNR];
+    static Float16_t jet_sub_e_out       [kNR][kMaxBranch];
+    static Float16_t jet_sub_pt_out      [kNR][kMaxBranch];
+    static Float16_t jet_sub_eta_out     [kNR][kMaxBranch];
+    static Float16_t jet_sub_phi_out     [kNR][kMaxBranch];
+    static Float16_t jet_sub_time_out    [kNR][kMaxBranch];
+    static Float16_t jet_sub_mbd_time_out[kNR][kMaxBranch];
+    static Float16_t jet_sub_calib_pt_out[kNR][kMaxBranch];
+    static Float16_t jet_sub_emcalfrac_out[kNR][kMaxBranch];
 
-    Float16_t subleading_subjet_e;
-    Float16_t subleading_subjet_pt;
-    Float16_t subleading_subjet_eta;
-    Float16_t subleading_subjet_phi;
-    Float16_t subleading_subjet_time;
-    Float16_t subleading_subjet_mbd_time;  
-
-    Float16_t dijet_dphi;
-    Float16_t dijet_xj;
-    Float16_t dijet_dphi_sub;
-    Float16_t dijet_xj_sub;
-
-    Float16_t leading_jet_pt_calib;
-    Float16_t leading_subjet_pt_calib;
-    Float16_t subleading_jet_pt_calib;
-    Float16_t subleading_subjet_pt_calib;
-
-    Short_t nJetsOut;
-    Float16_t jet_e_out[kMaxBranch];
-    Float16_t jet_pt_out[kMaxBranch];
-    Float16_t jet_eta_out[kMaxBranch];
-    Float16_t jet_phi_out[kMaxBranch];
-    Float16_t jet_time_out[kMaxBranch];
-    Float16_t jet_mbd_time_out[kMaxBranch];
-    Float16_t jet_calib_pt_out[kMaxBranch];
-
-    Short_t nJetsSubOut;
-    Float16_t jet_sub_pt_out[kMaxBranch];
-    Float16_t jet_sub_e_out[kMaxBranch];
-    Float16_t jet_sub_eta_out[kMaxBranch];
-    Float16_t jet_sub_phi_out[kMaxBranch];
-    Float16_t jet_sub_time_out[kMaxBranch];
-    Float16_t jet_sub_mbd_time_out[kMaxBranch];
-    Float16_t jet_sub_calib_pt_out[kMaxBranch];
-    Float16_t jet_sub_calib_eta_out[kMaxBranch];
-    Float16_t jet_sub_calib_phi_out[kMaxBranch];
-    Float16_t jet_sub_emcalfrac[kMaxBranch];
-
-    wt->Branch("runnumber", &runnumber, "runnumber/I");
-    wt->Branch("vz", &_vz, "vz/f");
-    wt->Branch("centbin", &_centbin, "centbin/I");
-    wt->Branch("mbd_charge_sum", &_mbd_charge_sum, "mbd_charge_sum/f");
-    wt->Branch("mbd_mean_time", &_mbd_mean_time, "mbd_mean_time/f");
+    wt->Branch("runnumber",      &runnumber,        "runnumber/I");
+    wt->Branch("vz",              &_vz,              "vz/F");
+    wt->Branch("centbin",         &_centbin,         "centbin/I");
+    wt->Branch("mbd_charge_sum",  &_mbd_charge_sum,  "mbd_charge_sum/F");
+    wt->Branch("mbd_mean_time",   &_mbd_mean_time,   "mbd_mean_time/F");
     wt->Branch("mbd_nhits_north", &_mbd_nhits_north, "mbd_nhits_north/S");
     wt->Branch("mbd_nhits_south", &_mbd_nhits_south, "mbd_nhits_south/S");
 
-    wt->Branch("leading_subjet_e", &leading_subjet_e, "leading_subjet_e/f");
-    wt->Branch("leading_subjet_pt", &leading_subjet_pt, "leading_subjet_pt/f");
-    wt->Branch("leading_subjet_eta", &leading_subjet_eta, "leading_subjet_eta/f");
-    wt->Branch("leading_subjet_phi", &leading_subjet_phi, "leading_subjet_phi/f");
-    wt->Branch("leading_subjet_time", &leading_subjet_time, "leading_subjet_time/f");
-    wt->Branch("leading_subjet_mbd_time", &leading_subjet_mbd_time, "leading_subjet_mbd_time/f");
-    wt->Branch("leading_subjet_pt_calib", &leading_subjet_pt_calib, "leading_subjet_pt_calib/f");
+    wt->Branch("leading_subjet_e",         leading_subjet_e,         Form("leading_subjet_e[%d]/F", kNR));
+    wt->Branch("leading_subjet_pt",        leading_subjet_pt,        Form("leading_subjet_pt[%d]/F", kNR));
+    wt->Branch("leading_subjet_eta",       leading_subjet_eta,       Form("leading_subjet_eta[%d]/F", kNR));
+    wt->Branch("leading_subjet_phi",       leading_subjet_phi,       Form("leading_subjet_phi[%d]/F", kNR));
+    wt->Branch("leading_subjet_time",      leading_subjet_time,      Form("leading_subjet_time[%d]/F", kNR));
+    wt->Branch("leading_subjet_mbd_time",  leading_subjet_mbd_time,  Form("leading_subjet_mbd_time[%d]/F", kNR));
+    wt->Branch("leading_subjet_pt_calib",  leading_subjet_pt_calib,  Form("leading_subjet_pt_calib[%d]/F", kNR));
 
-    wt->Branch("nJetsSub", &nJetsSubOut, "nJetsSub/S");
-    wt->Branch("jet_sub_e", jet_sub_e_out, "jet_sub_e[nJetsSub]/f");
-    wt->Branch("jet_sub_pt", jet_sub_pt_out, "jet_sub_pt[nJetsSub]/f");
-    wt->Branch("jet_sub_eta", jet_sub_eta_out, "jet_sub_eta[nJetsSub]/f");
-    wt->Branch("jet_sub_phi", jet_sub_phi_out, "jet_sub_phi[nJetsSub]/f");
-    wt->Branch("jet_sub_time", jet_sub_time_out, "jet_sub_time[nJetsSub]/f");
-    wt->Branch("jet_sub_mbd_time", jet_sub_mbd_time_out, "jet_sub_mbd_time[nJetsSub]/f");
-    wt->Branch("jet_sub_calib_pt", jet_sub_calib_pt_out, "jet_sub_calib_pt[nJetsSub]/f");
-    wt->Branch("jet_sub_calib_eta", jet_sub_calib_eta_out, "jet_sub_calib_eta[nJetsSub]/f");
-    wt->Branch("jet_sub_calib_phi", jet_sub_calib_phi_out, "jet_sub_calib_phi[nJetsSub]/f");
-    wt->Branch("jet_sub_emcalfrac", jet_sub_emcalfrac, "jet_sub_emcalfrac[nJetsSub]/f");
+    for(int r=0; r<kNR; ++r){
+        const char *s = kJetRSuffix[r];
+        wt->Branch(Form("nJetsSub_%s",s),         &nJetsSub_out[r],        Form("nJetsSub_%s/S",s));
+        wt->Branch(Form("jet_sub_%s_e",s),         jet_sub_e_out[r],        Form("jet_sub_%s_e[nJetsSub_%s]/f",s,s));
+        wt->Branch(Form("jet_sub_%s_pt",s),        jet_sub_pt_out[r],       Form("jet_sub_%s_pt[nJetsSub_%s]/f",s,s));
+        wt->Branch(Form("jet_sub_%s_eta",s),       jet_sub_eta_out[r],      Form("jet_sub_%s_eta[nJetsSub_%s]/f",s,s));
+        wt->Branch(Form("jet_sub_%s_phi",s),       jet_sub_phi_out[r],      Form("jet_sub_%s_phi[nJetsSub_%s]/f",s,s));
+        wt->Branch(Form("jet_sub_%s_time",s),      jet_sub_time_out[r],     Form("jet_sub_%s_time[nJetsSub_%s]/f",s,s));
+        wt->Branch(Form("jet_sub_%s_mbd_time",s),  jet_sub_mbd_time_out[r], Form("jet_sub_%s_mbd_time[nJetsSub_%s]/f",s,s));
+        wt->Branch(Form("jet_sub_%s_calib_pt",s),  jet_sub_calib_pt_out[r], Form("jet_sub_%s_calib_pt[nJetsSub_%s]/f",s,s));
+        wt->Branch(Form("jet_sub_%s_emcalfrac",s), jet_sub_emcalfrac_out[r],Form("jet_sub_%s_emcalfrac[nJetsSub_%s]/f",s,s));
+    }
 
     Long64_t nentries = t->GetEntries();
-    float jet_pt_cut = isMB ? jet_pt_cut_MBtrig : jet_pt_cut_jettrig;
     cout << "Total entries: " << nentries << endl;
     Long64_t processed_events = 0;
 
@@ -287,56 +255,62 @@ static bool skimjet_trigger_chunk(bool isMB, int chunk, int files_per_chunk)
         if(processed_events%50000 == 0) cout << "Chunk " << chunk << "... Processing entry: " << processed_events << " out of " << nentries << " (" << Form("%.3f",(double)processed_events/nentries*100) << "%)" << endl;
         processed_events++;
 
-        if(isMB && ScaledTriggerBit[12]==0) continue;
+        if(isMB  && ScaledTriggerBit[12]==0) continue;
         if(!isMB && ScaledTriggerBit[22]==0) continue;
 
-        if(nJetsSub <= 0) continue;
-        runnumber = RunNumber;
-        _vz = vz;
-        _centbin = centbin;
-        _mbd_charge_sum = mbd_charge_south + mbd_charge_north;
-        const float mbd_mean_time_safe = std::isfinite(mbd_mean_time) ? mbd_mean_time : -999;
-        _mbd_mean_time = mbd_mean_time_safe;
-        _mbd_nhits_north = mbd_nhits_north;
-        _mbd_nhits_south = mbd_nhits_south;
+        runnumber         = RunNumber;
+        _vz               = vz;
+        _centbin          = centbin;
+        _mbd_charge_sum   = mbd_charge_south + mbd_charge_north;
+        const float mbd_mean_time_safe = std::isfinite(mbd_mean_time) ? mbd_mean_time : -999.;
+        _mbd_mean_time    = mbd_mean_time_safe;
+        _mbd_nhits_north  = mbd_nhits_north;
+        _mbd_nhits_south  = mbd_nhits_south;
 
-        //unsubtracted 
+        int total_sub_out = 0;
 
-        //subtracted
-        nJetsSubOut = 0;
-        float max_jet_e = -999;
-        int leading_jet_index = -1, subleading_jet_index = -1;
-        for (int j = 0; j < nJetsSub; ++j) {
-            if (jet_sub_e[j] < 0) continue;
-            if (nJetsSubOut >= kMaxBranch) break;
-            if (jet_sub_e[j] < jet_energy_cut) continue;
-            //if(InBadJetRegion(jet_sub_phi[j], jet_sub_eta[j])) continue;
-            jet_sub_e_out[nJetsSubOut] = jet_sub_e[j];
-            jet_sub_pt_out[nJetsSubOut] = jet_sub_pt[j];
-            jet_sub_eta_out[nJetsSubOut] = jet_sub_eta[j];
-            jet_sub_phi_out[nJetsSubOut] = jet_sub_phi[j];
-            jet_sub_time_out[nJetsSubOut] = jet_sub_meantime[j];
-            jet_sub_mbd_time_out[nJetsSubOut] = jet_sub_meantime[j] - mbd_mean_time_safe;
-            jet_sub_calib_pt_out[nJetsSubOut] = jet_sub_calib_pt[j];
-            jet_sub_calib_eta_out[nJetsSubOut] = jet_sub_eta[j];
-            jet_sub_calib_phi_out[nJetsSubOut] = jet_sub_phi[j];
-            jet_sub_emcalfrac[nJetsSubOut] = jetfrac_sub_emcal[j];
-            if(jet_sub_e_out[nJetsSubOut] > max_jet_e)
-            {                
-                max_jet_e = jet_sub_e_out[nJetsSubOut];
-                leading_jet_index = j;
+        for(int r=0; r<kNR; ++r)
+        {
+            const float eta_cut_r = 1.1 - kJetR[r];
+
+            float lead_max = -999.;
+            int   lead_j = -1;
+
+            nJetsSub_out[r] = 0;
+            for(int j=0; j<nJetsSub[r]; ++j){
+                if(jet_sub_e[r][j] < 0) continue;
+                if(fabs(jet_sub_eta[r][j]) > eta_cut_r) continue;
+                if(nJetsSub_out[r] >= kMaxBranch) break;
+                if(jet_sub_e[r][j] < jet_energy_cut) continue;
+                const int k = nJetsSub_out[r];
+                jet_sub_e_out[r][k]        = jet_sub_e[r][j];
+                jet_sub_pt_out[r][k]       = jet_sub_pt[r][j];
+                jet_sub_eta_out[r][k]      = jet_sub_eta[r][j];
+                jet_sub_phi_out[r][k]      = jet_sub_phi[r][j];
+                jet_sub_time_out[r][k]     = jet_sub_meantime[r][j];
+                jet_sub_mbd_time_out[r][k] = jet_sub_meantime[r][j] - mbd_mean_time_safe;
+                jet_sub_calib_pt_out[r][k] = jet_sub_calib_pt[r][j];
+                jet_sub_emcalfrac_out[r][k]= jetfrac_sub_emcal[r][j];
+
+                if(jet_sub_e[r][j] > lead_max){
+                    lead_max = jet_sub_e[r][j];
+                    lead_j = j;
+                }
+                ++nJetsSub_out[r];
             }
-            ++nJetsSubOut;
+            total_sub_out += nJetsSub_out[r];
+
+            leading_subjet_e[r]        = (lead_j != -1) ? jet_sub_e[r][lead_j]        : -999.;
+            leading_subjet_pt[r]       = (lead_j != -1) ? jet_sub_pt[r][lead_j]       : -999.;
+            leading_subjet_eta[r]      = (lead_j != -1) ? jet_sub_eta[r][lead_j]      : -999.;
+            leading_subjet_phi[r]      = (lead_j != -1) ? jet_sub_phi[r][lead_j]      : -999.;
+            leading_subjet_time[r]     = (lead_j != -1) ? jet_sub_meantime[r][lead_j] : -999.;
+            leading_subjet_mbd_time[r] = (lead_j != -1) ? jet_sub_meantime[r][lead_j] - mbd_mean_time_safe : -999.;
+            leading_subjet_pt_calib[r] = (lead_j != -1) ? jet_sub_calib_pt[r][lead_j] : -999.;
         }
 
-        if(nJetsSubOut==0) continue;
-        leading_subjet_e = (leading_jet_index != -1) ? jet_sub_e[leading_jet_index] : -999;
-        leading_subjet_pt = (leading_jet_index != -1) ? jet_sub_pt[leading_jet_index] : -999;
-        leading_subjet_eta = (leading_jet_index != -1) ? jet_sub_eta[leading_jet_index] : -999;
-        leading_subjet_phi = (leading_jet_index != -1) ? jet_sub_phi[leading_jet_index] : -999;
-        leading_subjet_time = (leading_jet_index != -1) ? jet_sub_meantime[leading_jet_index] : -999;
-        leading_subjet_mbd_time = (leading_jet_index != -1) ? jet_sub_meantime[leading_jet_index] - mbd_mean_time_safe : -999;
-        leading_subjet_pt_calib = (leading_jet_index != -1) ? jet_sub_calib_pt[leading_jet_index] : -999;
+        if(total_sub_out == 0) continue;
+
         wt->Fill();
     }
 

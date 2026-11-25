@@ -20,8 +20,8 @@ namespace
    constexpr const char* kPpNewPattern  = "../../TTrees/Data/ppData/Test_Ana521_2025p007_v001_VtxCut60_dst_jet-00051093-*/outtree_*.root";
    constexpr const char* kPpNewV2Pattern = "../../TTrees/Data/ppData/Test2_Ana521_2025p007_v001_VtxCut60_dst_jet-00051093-*/outtree_*.root";
 
-   constexpr float kVzCut     = 60.0f;
-   constexpr float kJetEtaCut = 0.7f;
+   constexpr float kVzCut     = 60.0;
+   constexpr float kJetEtaCut = 0.7;
    constexpr int   kMaxJets   = 10000;
 
    constexpr double kXmin = 5.0;
@@ -75,7 +75,7 @@ namespace
 
       Float_t vz;
       Short_t nJets;                       // pp upstream stores nJets/S
-      Float_t jet_pt[kMaxJets];            // stored as Float16_t (/f); reads back as float
+      Float_t jet_pt[kMaxJets];
       Float_t jet_eta[kMaxJets];
 
       c->SetBranchStatus("*", 0);

@@ -18,8 +18,6 @@ void toy_smearing(const char *outpdf = "toy_smearing.pdf",
 {
     gStyle->SetOptStat(0);
 
-    // assign decreasing geometric probabilities to N = 0..Nmax
-    // P(N) ∝ 2^(-N), then normalize
     const int Nmax = 5;
     double prob[Nmax+1];
     double norm = 0;
@@ -57,8 +55,6 @@ void toy_smearing(const char *outpdf = "toy_smearing.pdf",
         for(int n=0; n<=Nmax; ++n){
             if(u < cdf[n+1]){ N = n; break; }
         }
-        // N=0:  width = sig_noise (visualization)
-        // N>=1: sigma(N) = sqrt(N) * 0.16
         const double sigma   = (N == 0) ? sig_noise : 0.16 * std::sqrt((double)N);
         const double smeared = rng.Gaus((double)N, sigma);
         hN[N]->Fill(smeared);

@@ -1,10 +1,3 @@
-// Quick A/B test: for one upstream calofitting tree, count how often the
-// leading/subleading subjet finder yields BOTH indices under the current rule
-// (jet_sub_pt >= jet_pt_cut) vs the proposed rule (drop the pt cut), restricted
-// to isdijet==1 events.
-//
-// Run with:
-//   root -l -b -q 'test_skimmer_dijet_fix.C'
 #include "TFile.h"
 #include "TTree.h"
 
@@ -15,7 +8,7 @@ void test_skimmer_dijet_fix()
   const char *path =
       "../TTrees/Data/Pro001_pcdb001_v001_VtxCut0_dst_calofitting-00082391-part000/"
       "outtree_dst_calofitting-00082391-part000.root";
-  const float jet_pt_cut = 8.0;  // jet12 trigger (matches Headers/basicplotutils.h)
+  const float jet_pt_cut = 8.0;
 
   TFile *f = TFile::Open(path, "READ");
   if (!f || f->IsZombie()) { std::cerr << "cannot open " << path << std::endl; return; }
@@ -55,7 +48,7 @@ void test_skimmer_dijet_fix()
 
     auto find_lead_sub = [&](bool apply_pt_cut, int &lead, int &sub) {
       lead = sub = -1;
-      float lead_max = -1.f, sub_max = -1.f;
+      float lead_max = -1., sub_max = -1.;
       for (int j = 0; j < nJetsSub; ++j) {
         if (jet_sub_e[j] < 0) continue;
         if (apply_pt_cut && jet_sub_pt[j] < jet_pt_cut) continue;

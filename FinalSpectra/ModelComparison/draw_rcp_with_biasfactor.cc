@@ -1,7 +1,3 @@
-// Nominal dijet0 + ptrecoweight0 R_CP (vs 60-80% and vs 40-60%) with
-// Angantyr bias-factor ratios overlaid as colored bands. Drawing is a copy
-// of the c_rcp_sub_calib / c_rcp_lowcent blocks in draw_final_spectra.cc;
-// bands are drawn on top of the points.
 
 #include <iostream>
 #include <string>
@@ -24,6 +20,10 @@
 
 namespace
 {
+  constexpr int   kNR_local           = 6;
+  const     char* kJetRSuffix_local[kNR_local] = { "r03","r04","r05","r06","r07","r08" };
+  const     char* kJetRLabel_local  [kNR_local] = { "0.3","0.4","0.5","0.6","0.7","0.8" };
+
   TH1D* load_hist_owned(TFile* fin, const std::string& name)
   {
     TH1D* hin = dynamic_cast<TH1D*>(fin->Get(name.c_str()));
@@ -55,17 +55,13 @@ namespace
     return gsys;
   }
 
-  // Draws one RCP canvas (data + syst + bias-factor overlay) and saves PDF.
-  // nC      : number of centralities to draw (3 for vs-6080, 2 for vs-4060)
-  // iref    : reference centrality index (3 for 60-80%, 2 for 40-60%)
-  // ref_tag : "6080" or "4060" — used to fetch matching bfratio_sel histograms
-  // ncoll_unc : per-cent global Ncoll uncertainty array
   void draw_one(TH1D* const* h_rcp_data,
                 TH1D* const* h_sys_up, TH1D* const* h_sys_dn,
                 TFile* fbf,
                 int nC, int iref,
                 const char* ref_tag,
                 const double* ncoll_unc,
+                const char* r_label,
                 const char* canvas_name,
                 const char* out_pdf)
   {
@@ -94,8 +90,6 @@ namespace
     hframe->GetXaxis()->SetLabelSize(0.043);
     hframe->Draw();
 
-    // Data legend position matches canonical c_rcp_sub_calib (nC=3) or
-    // c_rcp_lowcent (nC=2) in draw_final_spectra.cc.
     const double leg_x1 = (nC == 3) ? 0.25  : 0.267;
     const double leg_y1 = (nC == 3) ? 0.66  : 0.66;
     const double leg_x2 = (nC == 3) ? 0.60  : 0.535;
@@ -105,8 +99,6 @@ namespace
     leg_data->SetHeader("Data");
     leg_data->SetTextSize(0.030);
 
-    // Bias-factor legend: align horizontally with the Data legend
-    // (same x1/x2). vs4060 also trims ~0.06 of vertical range.
     const double bf_x1 = (nC == 3) ? 0.25 : 0.267;
     const double bf_y1 = (nC == 3) ? 0.15 : 0.17;
     const double bf_x2 = (nC == 3) ? 0.60 : 0.535;
@@ -116,7 +108,6 @@ namespace
     leg_bf->SetHeader("Bias factor (Angantyr)");
     leg_bf->SetTextSize(0.030);
 
-    // -------- data + syst --------
     TGraphAsymmErrors* g_arr[3]    = {nullptr};
     TGraphAsymmErrors* gsys_arr[3] = {nullptr};
     for (int ic = 0; ic < nC; ++ic) {
@@ -135,7 +126,7 @@ namespace
       g_arr[ic] = g;
 
       TGraphAsymmErrors* gsys = make_syst_graph(g, h_sys_up[ic], h_sys_dn[ic],
-                                                Form("gsys_%s_%d", ref_tag, ic));
+                                                Form("gsys_%s_%d_%s", ref_tag, ic, canvas_name));
       if (gsys) {
         gsys->SetFillColorAlpha(colorsys[ic], 0.75);
         if (ic == 1) gsys->SetFillColorAlpha(colorsys[ic], 0.3);
@@ -148,8 +139,6 @@ namespace
       }
       gsys_arr[ic] = gsys;
     }
-    // vs6080 (nC=3): custom draw order — 40-60% (bottom), 0-20% (middle),
-    // 20-40% (top). vs4060 (nC=2): keep original forward order.
     if (nC == 3) {
       const int rcp_draw_order[3] = {2, 0, 1};
       for (int i = 0; i < nC; ++i) {
@@ -164,7 +153,6 @@ namespace
       }
     }
 
-    // -------- bias-factor (Angantyr) bands on top --------
     const char* bf_labels[3] = {"0020", "2040", "4060"};
     TH1D* hbf[3] = {nullptr};
     if (fbf && !fbf->IsZombie()) {
@@ -172,15 +160,14 @@ namespace
         TH1D* hin = dynamic_cast<TH1D*>(
             fbf->Get(Form("bfratio_sel_%s_vs_%s", bf_labels[ic], ref_tag)));
         if (!hin) continue;
-        hbf[ic] = static_cast<TH1D*>(hin->Clone(Form("bf_overlay_%s_%d", ref_tag, ic)));
+        hbf[ic] = static_cast<TH1D*>(hin->Clone(Form("bf_overlay_%s_%d_%s", ref_tag, ic, canvas_name)));
         hbf[ic]->SetDirectory(nullptr);
         hbf[ic]->SetFillColorAlpha(color[ic], 0.6);
         hbf[ic]->SetLineColor(color[ic]);
         hbf[ic]->SetLineWidth(3);
         hbf[ic]->SetMarkerSize(0);
         hbf[ic]->Draw("E3 same");
-        // Center line through bin centers, same object drawn without fill.
-        TH1D* hbf_line = static_cast<TH1D*>(hbf[ic]->Clone(Form("bf_line_%s_%d", ref_tag, ic)));
+        TH1D* hbf_line = static_cast<TH1D*>(hbf[ic]->Clone(Form("bf_line_%s_%d_%s", ref_tag, ic, canvas_name)));
         hbf_line->SetDirectory(nullptr);
         hbf_line->SetFillStyle(0);
         hbf_line->SetLineColor(color[ic]);
@@ -199,7 +186,7 @@ namespace
     drawText("O+O #kern[-0.34]{#sqrt{s_{NN}}} = 200 GeV",                 sphenixposx, sphenixposy - sphenix_ydiff,          1, 21);
     drawText(Form("#it{L}_{int} = %.1f nb^{-1}", kOOTotalLumiPbInv*1000), sphenixposx, sphenixposy - 2 * sphenix_ydiff,      1, 19);
     drawText("|#eta| < 0.7",                                              sphenixposx, sphenixposy - 3 * sphenix_ydiff,      1, 19);
-    drawText("anti-k_{t} #kern[-0.85]{#it{R}}=0.4",                       sphenixposx, sphenixposy - 4 * sphenix_ydiff + 0.005, 1, 19);
+    drawText(Form("anti-k_{t} #kern[-0.85]{#it{R}}=%s", r_label),         sphenixposx, sphenixposy - 4 * sphenix_ydiff + 0.005, 1, 19);
 
     dashedLine(xrangemin, 1.0, xrangemax, 1.0, kBlack);
     for (int ic = 0; ic < nC; ++ic) {
@@ -211,7 +198,6 @@ namespace
       b->Draw("L same");
     }
 
-    // "<T_AA> unc." inline mini-legend boxes (one per drawn cent) along the top.
     const double xboxtxt = 27.95;
     const double xboxdiff_lbl = 0.803;
     const double txtboxposy1 = 1.56;
@@ -228,13 +214,12 @@ namespace
     c->SaveAs(out_pdf);
   }
 
-  // Draw one RCP canvas for a single numerator centrality, with its matching
-  // Angantyr bias-factor band overlaid (per-centrality, not overlaid).
   void draw_one_cent(TH1D* h_rcp_data, TH1D* h_sys_up, TH1D* h_sys_dn,
                      TFile* fbf,
                      int ic, int iref,
                      const char* ref_tag, const char* num_tag,
                      double ncoll_unc,
+                     const char* r_label,
                      const char* canvas_name,
                      const char* out_pdf)
   {
@@ -283,7 +268,7 @@ namespace
     }
 
     TGraphAsymmErrors* gsys = make_syst_graph(g, h_sys_up, h_sys_dn,
-                                              Form("gsys_%s_%s", ref_tag, num_tag));
+                                              Form("gsys_%s_%s_%s", ref_tag, num_tag, canvas_name));
     if (gsys) {
       gsys->SetFillColorAlpha(colorsys[ic], 0.75);
       if (ic == 1) gsys->SetFillColorAlpha(colorsys[ic], 0.3);
@@ -304,14 +289,14 @@ namespace
       TH1D* hin = dynamic_cast<TH1D*>(
           fbf->Get(Form("bfratio_sel_%s_vs_%s", num_tag, ref_tag)));
       if (hin) {
-        hbf = static_cast<TH1D*>(hin->Clone(Form("bf_overlay_%s_%s", ref_tag, num_tag)));
+        hbf = static_cast<TH1D*>(hin->Clone(Form("bf_overlay_%s_%s_%s", ref_tag, num_tag, canvas_name)));
         hbf->SetDirectory(nullptr);
         hbf->SetFillColorAlpha(color[ic], 0.6);
         hbf->SetLineColor(color[ic]);
         hbf->SetLineWidth(3);
         hbf->SetMarkerSize(0);
         hbf->Draw("E3 same");
-        TH1D* hbf_line = static_cast<TH1D*>(hbf->Clone(Form("bf_line_%s_%s", ref_tag, num_tag)));
+        TH1D* hbf_line = static_cast<TH1D*>(hbf->Clone(Form("bf_line_%s_%s_%s", ref_tag, num_tag, canvas_name)));
         hbf_line->SetDirectory(nullptr);
         hbf_line->SetFillStyle(0);
         hbf_line->SetLineColor(color[ic]);
@@ -327,7 +312,7 @@ namespace
     drawText("O+O #kern[-0.34]{#sqrt{s_{NN}}} = 200 GeV",                 sphenixposx, sphenixposy - sphenix_ydiff,          1, 21);
     drawText(Form("#it{L}_{int} = %.1f nb^{-1}", kOOTotalLumiPbInv*1000), sphenixposx, sphenixposy - 2 * sphenix_ydiff,      1, 19);
     drawText("|#eta| < 0.7",                                              sphenixposx, sphenixposy - 3 * sphenix_ydiff,      1, 19);
-    drawText("anti-k_{t} #kern[-0.85]{#it{R}}=0.4",                       sphenixposx, sphenixposy - 4 * sphenix_ydiff + 0.005, 1, 19);
+    drawText(Form("anti-k_{t} #kern[-0.85]{#it{R}}=%s", r_label),         sphenixposx, sphenixposy - 4 * sphenix_ydiff + 0.005, 1, 19);
 
     dashedLine(xrangemin, 1.0, xrangemax, 1.0, kBlack);
     TBox* b = new TBox(xrangemax - boxdiff, 1.0 - ncoll_unc,
@@ -337,7 +322,6 @@ namespace
     b->SetLineColor(color[ic]);
     b->Draw("L same");
 
-    // "<T_AA> unc." single inline box for this cent along the top.
     const double xboxtxt = 27.95;
     const double xboxdiff_lbl = 0.803;
     const double txtboxposy1 = 1.56;
@@ -364,78 +348,87 @@ void draw_rcp_with_biasfactor()
     return;
   }
 
-  // ---- nominal data hists ----
-  TH1D* h_rcp[nCentBins - 1]         = {nullptr};
-  TH1D* h_rcp_lowcent[nCentBins - 2] = {nullptr};
-  for (int ic = 0; ic < nCentBins - 1; ++ic) h_rcp[ic]         = load_hist_owned(fin, Form("h_rcp_%d", ic));
-  for (int ic = 0; ic < nCentBins - 2; ++ic) h_rcp_lowcent[ic] = load_hist_owned(fin, Form("h_rcp_lowcent_%d", ic));
-
-  // ---- systematics ----
-  TH1D* h_sys_rcp_up[nCentBins - 1]         = {nullptr};
-  TH1D* h_sys_rcp_dn[nCentBins - 1]         = {nullptr};
-  TH1D* h_sys_rcp_lc_up[nCentBins - 2]      = {nullptr};
-  TH1D* h_sys_rcp_lc_dn[nCentBins - 2]      = {nullptr};
-  {
-    TFile* fsys = TFile::Open("../../Systematics/systematics_combined_dijet0_ptrecoweight0.root", "READ");
-    if (fsys && !fsys->IsZombie()) {
-      const char* rcp_labels[nCentBins - 1] = {"020", "2040", "4060"};
-      for (int ic = 0; ic < nCentBins - 1; ++ic) {
-        h_sys_rcp_up[ic] = static_cast<TH1D*>(fsys->Get(Form("h_sys_total_up_rcp_%s",   rcp_labels[ic])));
-        h_sys_rcp_dn[ic] = static_cast<TH1D*>(fsys->Get(Form("h_sys_total_down_rcp_%s", rcp_labels[ic])));
-        if (h_sys_rcp_up[ic]) h_sys_rcp_up[ic]->SetDirectory(nullptr);
-        if (h_sys_rcp_dn[ic]) h_sys_rcp_dn[ic]->SetDirectory(nullptr);
-      }
-      const char* rcp_lc_labels[nCentBins - 2] = {"020", "2040"};
-      for (int ic = 0; ic < nCentBins - 2; ++ic) {
-        h_sys_rcp_lc_up[ic] = static_cast<TH1D*>(fsys->Get(Form("h_sys_total_up_rcp_lowcent_%s",   rcp_lc_labels[ic])));
-        h_sys_rcp_lc_dn[ic] = static_cast<TH1D*>(fsys->Get(Form("h_sys_total_down_rcp_lowcent_%s", rcp_lc_labels[ic])));
-        if (h_sys_rcp_lc_up[ic]) h_sys_rcp_lc_up[ic]->SetDirectory(nullptr);
-        if (h_sys_rcp_lc_dn[ic]) h_sys_rcp_lc_dn[ic]->SetDirectory(nullptr);
-      }
-      fsys->Close();
-    } else {
-      std::cerr << "draw_rcp_with_biasfactor: could not open systematics file — syst bands skipped\n";
-    }
+  TFile* fsys = TFile::Open("../../Systematics/systematics_combined_dijet0_ptrecoweight0.root", "READ");
+  if (!fsys || fsys->IsZombie()) {
+    std::cerr << "draw_rcp_with_biasfactor: could not open systematics file — syst bands skipped\n";
   }
 
   TFile* fbf = TFile::Open("../../BiasEffect/FinalBias/biasfactor_all.root", "READ");
   if (!fbf || fbf->IsZombie())
     std::cerr << "draw_rcp_with_biasfactor: could not open biasfactor_all.root — bands skipped\n";
 
-  // vs 60-80% (3 numerators: 0-20, 20-40, 40-60)
-  draw_one(h_rcp, h_sys_rcp_up, h_sys_rcp_dn, fbf,
-           /*nC*/3, /*iref*/3, /*ref_tag*/"6080",
-           rcp_ncoll_unc_6080,
-           "c_rcp_sub_bf_6080",
-           "c_rcp_sub_dijet0_ptrecoweight0_with_biasfactor_vs6080.pdf");
-
-  // vs 40-60% (2 numerators: 0-20, 20-40)
-  if (h_rcp_lowcent[0]) {
-    draw_one(h_rcp_lowcent, h_sys_rcp_lc_up, h_sys_rcp_lc_dn, fbf,
-             /*nC*/2, /*iref*/2, /*ref_tag*/"4060",
-             rcp_ncoll_unc_4060,
-             "c_rcp_lowcent_bf_4060",
-             "c_rcp_lowcent_dijet0_ptrecoweight0_with_biasfactor_vs4060.pdf");
-  }
-
-  // Per-centrality (not overlaid) versions
   const char* num_tags[3] = {"0020", "2040", "4060"};
-  for (int ic = 0; ic < 3; ++ic) {
-    draw_one_cent(h_rcp[ic], h_sys_rcp_up[ic], h_sys_rcp_dn[ic], fbf,
-                  ic, /*iref*/3, "6080", num_tags[ic],
-                  rcp_ncoll_unc_6080[ic],
-                  Form("c_rcp_bf_%svs6080", num_tags[ic]),
-                  Form("c_rcp_dijet0_ptrecoweight0_with_biasfactor_%svs6080.pdf", num_tags[ic]));
-  }
-  for (int ic = 0; ic < 2; ++ic) {
-    if (!h_rcp_lowcent[ic]) continue;
-    draw_one_cent(h_rcp_lowcent[ic], h_sys_rcp_lc_up[ic], h_sys_rcp_lc_dn[ic], fbf,
-                  ic, /*iref*/2, "4060", num_tags[ic],
-                  rcp_ncoll_unc_4060[ic],
-                  Form("c_rcp_bf_%svs4060", num_tags[ic]),
-                  Form("c_rcp_dijet0_ptrecoweight0_with_biasfactor_%svs4060.pdf", num_tags[ic]));
+
+  for (int ir = 0; ir < kNR_local; ++ir) {
+    const char* rs = kJetRSuffix_local[ir];
+    const char* rl = kJetRLabel_local[ir];
+
+    TH1D* h_rcp[nCentBins - 1]         = {nullptr};
+    TH1D* h_rcp_lowcent[nCentBins - 2] = {nullptr};
+    for (int ic = 0; ic < nCentBins - 1; ++ic) h_rcp[ic]         = load_hist_owned(fin, Form("h_rcp_%d_%s", ic, rs));
+    for (int ic = 0; ic < nCentBins - 2; ++ic) h_rcp_lowcent[ic] = load_hist_owned(fin, Form("h_rcp_lowcent_%d_%s", ic, rs));
+
+    if (!h_rcp[0]) {
+      std::cerr << "draw_rcp_with_biasfactor: missing h_rcp_0_" << rs << "; skipping R" << std::endl;
+      continue;
+    }
+
+    TH1D* h_sys_rcp_up[nCentBins - 1]         = {nullptr};
+    TH1D* h_sys_rcp_dn[nCentBins - 1]         = {nullptr};
+    TH1D* h_sys_rcp_lc_up[nCentBins - 2]      = {nullptr};
+    TH1D* h_sys_rcp_lc_dn[nCentBins - 2]      = {nullptr};
+    if (fsys && !fsys->IsZombie()) {
+      const char* rcp_labels[nCentBins - 1] = {"020", "2040", "4060"};
+      for (int ic = 0; ic < nCentBins - 1; ++ic) {
+        h_sys_rcp_up[ic] = static_cast<TH1D*>(fsys->Get(Form("h_sys_total_up_rcp_%s_%s",   rcp_labels[ic], rs)));
+        h_sys_rcp_dn[ic] = static_cast<TH1D*>(fsys->Get(Form("h_sys_total_down_rcp_%s_%s", rcp_labels[ic], rs)));
+        if (h_sys_rcp_up[ic]) h_sys_rcp_up[ic]->SetDirectory(nullptr);
+        if (h_sys_rcp_dn[ic]) h_sys_rcp_dn[ic]->SetDirectory(nullptr);
+      }
+      const char* rcp_lc_labels[nCentBins - 2] = {"020", "2040"};
+      for (int ic = 0; ic < nCentBins - 2; ++ic) {
+        h_sys_rcp_lc_up[ic] = static_cast<TH1D*>(fsys->Get(Form("h_sys_total_up_rcp_lowcent_%s_%s",   rcp_lc_labels[ic], rs)));
+        h_sys_rcp_lc_dn[ic] = static_cast<TH1D*>(fsys->Get(Form("h_sys_total_down_rcp_lowcent_%s_%s", rcp_lc_labels[ic], rs)));
+        if (h_sys_rcp_lc_up[ic]) h_sys_rcp_lc_up[ic]->SetDirectory(nullptr);
+        if (h_sys_rcp_lc_dn[ic]) h_sys_rcp_lc_dn[ic]->SetDirectory(nullptr);
+      }
+    }
+
+    // vs 60-80% (3 numerators: 0-20, 20-40, 40-60)
+    draw_one(h_rcp, h_sys_rcp_up, h_sys_rcp_dn, fbf,
+             /*nC*/3, /*iref*/3, /*ref_tag*/"6080",
+             rcp_ncoll_unc_6080, rl,
+             Form("c_rcp_sub_bf_6080_%s", rs),
+             Form("c_rcp_sub_dijet0_ptrecoweight0_with_biasfactor_vs6080_%s.pdf", rs));
+
+    // vs 40-60% (2 numerators: 0-20, 20-40)
+    if (h_rcp_lowcent[0]) {
+      draw_one(h_rcp_lowcent, h_sys_rcp_lc_up, h_sys_rcp_lc_dn, fbf,
+               /*nC*/2, /*iref*/2, /*ref_tag*/"4060",
+               rcp_ncoll_unc_4060, rl,
+               Form("c_rcp_lowcent_bf_4060_%s", rs),
+               Form("c_rcp_lowcent_dijet0_ptrecoweight0_with_biasfactor_vs4060_%s.pdf", rs));
+    }
+
+    // Per-centrality (not overlaid) versions
+    for (int ic = 0; ic < 3; ++ic) {
+      draw_one_cent(h_rcp[ic], h_sys_rcp_up[ic], h_sys_rcp_dn[ic], fbf,
+                    ic, /*iref*/3, "6080", num_tags[ic],
+                    rcp_ncoll_unc_6080[ic], rl,
+                    Form("c_rcp_bf_%svs6080_%s", num_tags[ic], rs),
+                    Form("c_rcp_dijet0_ptrecoweight0_with_biasfactor_%svs6080_%s.pdf", num_tags[ic], rs));
+    }
+    for (int ic = 0; ic < 2; ++ic) {
+      if (!h_rcp_lowcent[ic]) continue;
+      draw_one_cent(h_rcp_lowcent[ic], h_sys_rcp_lc_up[ic], h_sys_rcp_lc_dn[ic], fbf,
+                    ic, /*iref*/2, "4060", num_tags[ic],
+                    rcp_ncoll_unc_4060[ic], rl,
+                    Form("c_rcp_bf_%svs4060_%s", num_tags[ic], rs),
+                    Form("c_rcp_dijet0_ptrecoweight0_with_biasfactor_%svs4060_%s.pdf", num_tags[ic], rs));
+    }
   }
 
   if (fbf) fbf->Close();
+  if (fsys) fsys->Close();
   fin->Close();
 }

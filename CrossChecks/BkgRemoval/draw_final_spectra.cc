@@ -102,7 +102,6 @@ void draw_final_spectra(bool apply_reco_pt_reweight = false, bool applyDijetCut 
     return;
   }
 
-  // Load total systematics from the dijet-appropriate combined file
   TH1D* h_sys_rcp_up[nCentBins - 1] = {nullptr};
   TH1D* h_sys_rcp_dn[nCentBins - 1] = {nullptr};
   TH1D* h_sys_rcp_lowcent_up[nCentBins - 2] = {nullptr};
@@ -141,9 +140,6 @@ void draw_final_spectra(bool apply_reco_pt_reweight = false, bool applyDijetCut 
     }
   }
 
-  // Build a syst-band TGraphAsymmErrors from a nominal graph.
-  // h_up / h_dn contain fractional uncertainties (e.g. 0.15 = 15%).
-  // Errors are set to |y| * fraction; x errors match the nominal or fall back to half the syst-hist bin width.
   auto make_syst_graph = [](TGraphAsymmErrors* gnom, TH1D* h_up, TH1D* h_dn,
                              const char* name) -> TGraphAsymmErrors* {
     if (!h_up || !h_dn) return nullptr;

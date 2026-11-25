@@ -37,9 +37,6 @@ namespace
     TH1D* h_fake = static_cast<TH1D*>(h_reco_total->Clone(fake_name));
     h_fake->SetDirectory(nullptr);
     h_fake->Add(h_reco_matched, -1.0);
-    // response->Hfakes()->Reset();
-    // response->Hfakes()->Add(h_fake);
-    // response->ClearCache();
     delete h_fake;
   }
 

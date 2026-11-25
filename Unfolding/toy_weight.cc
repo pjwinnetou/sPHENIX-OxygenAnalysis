@@ -1,5 +1,3 @@
-// prove_weight_cancels.cc
-// root -l -b -q prove_weight_cancels.cc
 
 #include "TCanvas.h"
 #include "TH1D.h"

@@ -1,22 +1,3 @@
-// Centrality calibration via SORTED weighted quantiles (no histogram CDF).
-//
-// Reads:  ../hadded/output_MB_merged.root  (TTree "tree")
-// Writes:
-//     Centrality_calib_nparcharged.txt   (kNcent+1 boundaries; widened extreme edges)
-//     centcalib_output.root              (QA hists + projection in 1% cent bins)
-//
-// Procedure:
-//   1. Single pass over MB tree → vector<E>{smeared_total, weight, pass_sel, smeared_pmt}
-//   2. Sort vector ascending by smeared_total
-//   3. Walk weighted CDF; boundary[k] = the smeared value at which cum_weight first
-//      reaches (k/kNcent) * total_weight  (k = 1..kNcent-1)
-//   4. Project to hcent_inclusive / hcent_eventsel via the same boundaries
-//
-// Widened outer edges: boundary[0] = -5, boundary[kNcent] = 400 (downstream safety buffer).
-//
-// Weight subtlety acknowledged: a single sample with weight > 1 can push cum past
-// the target in one jump → tiny per-bin imbalance (≤ max_weight / total_weight ≈ 1e-8
-// for current sample). Far smaller than histogram-snap quantization.
 
 #include <iostream>
 #include <fstream>
@@ -46,7 +27,6 @@ static const int    kPmtIndex         = 0;
 static const int    kNPMT             = 128;
 static const double kEdgeLo           = -5.0;     // widened lower buffer
 static const double kEdgeHi           = 400.0;    // widened upper buffer
-// QA histograms (NOT used for boundary derivation; only for plots)
 static const int    kSmearNbins       = 4020;
 static const double kSmearXmin        = -0.5;
 static const double kSmearXmax        = 200.5;
@@ -61,13 +41,8 @@ struct E {
     bool   pass_sel;      // smeared_f && smeared_b > kFBCut
 };
 
-// =====================================================================
-// driver: single-threaded sort-based quantile calibration
-// =====================================================================
 void centcalib_parallel(int /*ignored_nthreads*/ = 1)
 {
-    // Open output FIRST so all subsequently-created histograms own it as their
-    // directory; otherwise they'd attach to the input file and be lost on close.
     TFile *fout = new TFile(kFinalOutput, "RECREATE");
 
     TFile *fin = TFile::Open(kInputFile, "READ");
@@ -104,7 +79,6 @@ void centcalib_parallel(int /*ignored_nthreads*/ = 1)
     cout << "Total entries: " << N << endl;
     cout << "Loading + smearing..." << flush;
 
-    // QA histograms (plotting only; NOT used for boundary derivation)
     TH1D *h_incl    = new TH1D("h_nparcharged_incl",  ";smeared nparcharged;weighted entries",
                                kSmearNbins, kSmearXmin, kSmearXmax);
     TH1D *h_sel     = new TH1D("h_nparcharged_sel",   ";smeared nparcharged;weighted entries",
@@ -153,18 +127,15 @@ void centcalib_parallel(int /*ignored_nthreads*/ = 1)
     cout << "\rLoading + smearing... done (" << N << " events)" << endl;
     fin->Close();
 
-    // ---- Sort by smeared total ----
     cout << "Sorting..." << flush;
     std::sort(events.begin(), events.end(),
               [](const E& a, const E& b){ return a.smeared < b.smeared; });
     cout << " done." << endl;
 
-    // ---- Compute total weight ----
     long double total_w = 0;
     for(const auto& e : events) total_w += e.weight;
     cout << "Total weight = " << (double)total_w << "  (entries = " << N << ")" << endl;
 
-    // ---- Walk sorted weights, find exact percentile boundaries ----
     vector<double> boundaries(kNcent+1);
     boundaries[0]      = kEdgeLo;
     boundaries[kNcent] = kEdgeHi;
@@ -173,7 +144,6 @@ void centcalib_parallel(int /*ignored_nthreads*/ = 1)
     int          k   = 1;
     for(Long64_t i=0; i<(Long64_t)events.size() && k < kNcent; ++i){
         cum += events[i].weight;
-        // While cum crosses the next target k/kNcent * total_w, record boundary
         while(k < kNcent && cum >= (long double)k / kNcent * total_w){
             boundaries[k] = events[i].smeared;
             ++k;
@@ -184,7 +154,6 @@ void centcalib_parallel(int /*ignored_nthreads*/ = 1)
         ++k;
     }
 
-    // ---- Write boundaries text file ----
     {
         ofstream out(kBoundariesTxt);
         for(double b : boundaries) out << b << "\n";
@@ -192,7 +161,6 @@ void centcalib_parallel(int /*ignored_nthreads*/ = 1)
         cout << "Wrote " << boundaries.size() << " boundaries to " << kBoundariesTxt << endl;
     }
 
-    // ---- Project sorted events into 1%-wide centrality histograms ----
     TH1D *hcent_incl = new TH1D("hcent_inclusive",
                                 ";Centrality (%);Events / 1% (inclusive MB)",
                                 kNcent, 0, 100);
@@ -202,7 +170,6 @@ void centcalib_parallel(int /*ignored_nthreads*/ = 1)
     hcent_incl->Sumw2();
     hcent_sel ->Sumw2();
 
-    // Lookup: same as headers.h::get_quantile_bin, mapped to centrality (0=central)
     auto centOf = [&](double val) -> int {
         auto it = std::upper_bound(boundaries.begin(), boundaries.end(), val);
         int b = (int)(it - boundaries.begin()) - 1;
@@ -227,7 +194,6 @@ void centcalib_parallel(int /*ignored_nthreads*/ = 1)
     hratio->SetTitle(";Centrality (%);#varepsilon_{evt-sel}");
     hratio->Divide(hcent_sel, hcent_incl, 1.0, 1.0, "B");
 
-    // ---- Save outputs (fout was opened at start of function) ----
     hcent_incl->SetDirectory(fout);
     hcent_sel ->SetDirectory(fout);
     hratio    ->SetDirectory(fout);

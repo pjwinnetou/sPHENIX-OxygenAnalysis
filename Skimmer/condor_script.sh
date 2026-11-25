@@ -17,7 +17,7 @@ SEG3=$3
 
 echo $SEG
 source /opt/sphenix/core/bin/sphenix_setup.sh -n new
-root -l -q -b "skimjet_trigger.cc(${SEG1},$SEG2, $SEG3)"
+root -l -q -b "skimjet.cc(${SEG1},$SEG2, $SEG3)"
 
 echo all done
 echo "script done"

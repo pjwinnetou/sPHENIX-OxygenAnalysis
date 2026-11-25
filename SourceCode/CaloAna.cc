@@ -13,7 +13,6 @@ using namespace std;
 
 CaloAna::~CaloAna()
 {
-    //delete hm;
     delete towerntuple;
 }
 
@@ -95,25 +94,6 @@ void CaloAna::InitTree(){
       towerntuple->Branch("ScaledTriggerBit",ScaledTriggerBit,"ScaledTriggerBit[64]/O");
       towerntuple->Branch("LiveTriggerBit",LiveTriggerBit,"LiveTriggerBit[64]/O");
     }
-/*
-    towerntuple->Branch("nClusters",&nClusters, "nClusters/S");
-    towerntuple->Branch("cluster_eta",cluster_eta,"cluster_eta[nClusters]/F");
-    towerntuple->Branch("cluster_phi",cluster_phi,"cluster_phi[nClusters]/F");
-    towerntuple->Branch("cluster_e",cluster_e,"cluster_e[nClusters]/F");
-    towerntuple->Branch("cluster_meantime",cluster_meantime,"cluster_meantime[nClusters]/F");
-    towerntuple->Branch("cluster_drad",cluster_drad,"cluster_drad[nClusters]/F");
-    towerntuple->Branch("cluster_e11e33",cluster_e11e33,"cluster_e11e33[nClusters]/F");
-    towerntuple->Branch("cluster_e32e35",cluster_e32e35,"cluster_e32e35[nClusters]/F");
-    towerntuple->Branch("cluster_et1",cluster_et1,"cluster_et1[nClusters]/F");
-    towerntuple->Branch("cluster_weta_cogx",cluster_weta_cogx,"cluster_weta_cogx[nClusters]/F");
-    towerntuple->Branch("cluster_wphi_cogx",cluster_wphi_cogx,"cluster_wphi_cogx[nClusters]/F");
-    towerntuple->Branch("cluster_iso03_emcal",cluster_iso03_emcal,"cluster_iso03_emcal[nClusters]/F");
-    towerntuple->Branch("cluster_iso03_ihcal",cluster_iso03_ihcal,"cluster_iso03_ihcal[nClusters]/F");
-    towerntuple->Branch("cluster_iso03_ohcal",cluster_iso03_ohcal,"cluster_iso03_ohcal[nClusters]/F");
-    towerntuple->Branch("cluster_iso04_emcal",cluster_iso04_emcal,"cluster_iso04_emcal[nClusters]/F");
-    towerntuple->Branch("cluster_iso04_ihcal",cluster_iso04_ihcal,"cluster_iso04_ihcal[nClusters]/F");
-    towerntuple->Branch("cluster_iso04_ohcal",cluster_iso04_ohcal,"cluster_iso04_ohcal[nClusters]/F");
-*/
 
     if(doClusters){
       towerntuple->Branch("nClustersMother",&nClustersMother, "nClustersMother/S");
@@ -193,30 +173,6 @@ void CaloAna::InitTree(){
         towerntuple->Branch("truth_jet_phi",truth_jet_phi,"truth_jet_phi[nTruthJets]/f");
       }
     }
-    /*
-    if(isMC){
-      towerntuple->Branch("truth_vz",&truth_vz);
-      towerntuple->Branch("truthpar_n",&truthpar_n,"truthpar_n/S");
-      towerntuple->Branch("truth_id",truth_id,"truth_id[truthpar_n]/S");
-      towerntuple->Branch("truth_e",truth_e,"truth_e[truthpar_n]/f");
-      towerntuple->Branch("truth_eta",truth_eta,"truth_eta[truthpar_n]/f");
-      towerntuple->Branch("truth_phi",truth_phi,"truth_phi[truthpar_n]/f");
-      if(_enablemesoninfo){
-        towerntuple->Branch("truth_e1",truth_e1,"truth_e1[truthpar_n]/f");
-        towerntuple->Branch("truth_eta1",truth_eta1,"truth_eta1[truthpar_n]/f");
-        towerntuple->Branch("truth_phi1",truth_phi1,"truth_phi1[truthpar_n]/f");
-        towerntuple->Branch("truth_e2",truth_e2,"truth_e2[truthpar_n]/f");
-        towerntuple->Branch("truth_eta2",truth_eta2,"truth_eta2[truthpar_n]/f");
-        towerntuple->Branch("truth_phi2",truth_phi2,"truth_phi2[truthpar_n]/f");
-        towerntuple->Branch("truth_found_diphotondecay",found_diphotondecay,"truth_found_diphotondecay[truthpar_n]/O");
-        towerntuple->Branch("truth_found_3pi0decay",found_3pi0decay,"truth_found_3pi0decay[truthpar_n]/O");
-        towerntuple->Branch("truth_found_pi0pipmdecay",found_pi0pipmdecay,"truth_found_pi0pipmdecay[truthpar_n]/O");
-        towerntuple->Branch("truth_isconverted",isconverted,"truth_isconverted[truthpar_n]/O");
-        towerntuple->Branch("truth_isconverted1",isconverted1,"truth_isconverted1[truthpar_n]/O");
-        towerntuple->Branch("truth_isconverted2",isconverted2,"truth_isconverted2[truthpar_n]/O");
-      }
-    }
-    */
 }
 
 int CaloAna::process_event(PHCompositeNode* topNode)
@@ -308,7 +264,6 @@ int CaloAna::process_towers(PHCompositeNode* topNode)
       }
     }
   }   
-  //if(m_mbd_hits_north ==0 || m_mbd_hits_south ==0) return Fun4AllReturnCodes::ABORTEVENT; 
 
   m_mbd_mean_time = -999;
   MbdOut * mbdout =  static_cast<MbdOut*>(findNode::getClass<MbdOut>(topNode, "MbdOut"));
@@ -324,11 +279,6 @@ int CaloAna::process_towers(PHCompositeNode* topNode)
     m_zdc_energy_south= zdcinfo->get_zdc_energy(0);
     m_zdc_energy_north = zdcinfo->get_zdc_energy(1);
   }
-
-  //nClusters=0;
-  //RawClusterContainer *clusters = static_cast<RawClusterContainer*>(findNode::getClass<RawClusterContainer>(topNode, "PHOTONCLUSTER"));
-  //if(!clusters) return Fun4AllReturnCodes::ABORTRUN;
-  //RawClusterContainer::ConstRange begin_end = clusters->getClusters(); 
 
   if(doMBvar){
     TowerInfoContainer* offlinetowersOH = findNode::getClass<TowerInfoContainer>(topNode, "TOWERINFO_CALIB_HCALOUT");
@@ -390,7 +340,6 @@ int CaloAna::process_towers(PHCompositeNode* topNode)
     }
   }
 
-  //bool pass_leadcluster_cut = true;
   if(doClusters){
     nClustersMother=0;
     RawClusterContainer *clustersmother = static_cast<RawClusterContainer*>(findNode::getClass<RawClusterContainer>(topNode, "PHOTONCLUSTERMOTHER"));
@@ -444,93 +393,7 @@ int CaloAna::process_towers(PHCompositeNode* topNode)
       if(clPt > maxclusterpt) maxclusterpt = clPt;
       nClustersMother++;
     }
-    //pass_leadcluster_cut = (maxclusterpt >= _emcal_leadcluster_emincut);
   }
-  /*
-  for(hiter= begin_end.first; hiter!= begin_end.second; ++hiter)
-  {
-    PhotonClusterv1 *cluster = dynamic_cast<PhotonClusterv1*>(hiter->second);
-
-    CLHEP::Hep3Vector vertex;
-    vertex.set(vx,vy,vz);
-    CLHEP::Hep3Vector E_vec_cluster = RawClusterUtility::GetECoreVec(static_cast<const RawCluster&>(*cluster), vertex);
-
-    float clPt = E_vec_cluster.perp();
-    float clEta = E_vec_cluster.pseudoRapidity();
-    float clPhi = E_vec_cluster.phi();
-    float clE = E_vec_cluster.mag();
-    if(clPt < _emcal_cluster_emincut) continue;
-    if(fabs(clEta) > _emcal_cluster_etacut) continue;
-
-    float e11 = cluster->get_shower_shape_parameter("e11");
-    float e33 = cluster->get_shower_shape_parameter("e33");
-    float e32 = cluster->get_shower_shape_parameter("e32");
-    float e35 = cluster->get_shower_shape_parameter("e35");
-    cluster_e11e33[nClusters] = (e33 >0 ) ? e11/e33 : -1; 
-    cluster_e32e35[nClusters] = (e35 >0 ) ? e32/e35 : -1; 
-    cluster_et1[nClusters] = cluster->get_shower_shape_parameter("et1");
-    cluster_weta_cogx[nClusters] = cluster->get_shower_shape_parameter("weta_cogx");
-    cluster_wphi_cogx[nClusters] = cluster->get_shower_shape_parameter("wphi_cogx");
-    cluster_eta[nClusters] = clEta;
-    cluster_phi[nClusters] = clPhi;
-    cluster_e[nClusters] = clE;
-    cluster_meantime[nClusters] = cluster->mean_time();
-    cluster_drad[nClusters] = cluster->get_shower_shape_parameter("drad");
-    cluster_iso03_emcal[nClusters] = cluster->get_shower_shape_parameter("iso_03_emcal");
-    cluster_iso03_ihcal[nClusters] = cluster->get_shower_shape_parameter("iso_03_hcalin");
-    cluster_iso03_ohcal[nClusters] = cluster->get_shower_shape_parameter("iso_03_hcalout");
-    cluster_iso04_emcal[nClusters] = cluster->get_shower_shape_parameter("iso_04_emcal");
-    cluster_iso04_ihcal[nClusters] = cluster->get_shower_shape_parameter("iso_04_hcalin");
-    cluster_iso04_ohcal[nClusters] = cluster->get_shower_shape_parameter("iso_04_hcalout");
-
-    if(_enablemesoninfo){
-      TLorentzVector photon1;
-      photon1.SetPtEtaPhiE(clPt,clEta,clPhi,clE);
-
-      nPairs=0;
-      short idx1 = nClusters;
-      short idx2 = 0;
-      short photonidx2=0;
-      for(hiter2 = begin_end.first; hiter2 != begin_end.second; hiter2++)
-      {
-        idx2++;
-        if(idx2 -1 <= idx1) continue;
-        if(hiter == hiter2) continue;
-        PhotonClusterv1 *cluster2 = dynamic_cast<PhotonClusterv1*>(hiter2->second);
-        CLHEP::Hep3Vector E_vec_cluster2 = RawClusterUtility::GetECoreVec(static_cast<const RawCluster&>(*cluster2), vertex);
-        float clPt2 = E_vec_cluster2.perp();
-        float clEta2 = E_vec_cluster2.pseudoRapidity();
-        float clPhi2 = E_vec_cluster2.phi();
-        float clE2 = E_vec_cluster2.mag();
-
-        if(clPt2 < _emcal_cluster_emincut) continue;
-        if(fabs(clEta2) > _emcal_cluster_etacut) continue;
-        photonidx2++;
-        TLorentzVector photon2;
-        photon2.SetPtEtaPhiE(clPt2, clEta2, clPhi2, clE2);
-
-        TLorentzVector photon = photon1+photon2;
-        if(photon.M() < dimasslow || photon.M() > dimasshigh) continue;
-        diphoton_e[nPairs] = photon.E();
-        diphoton_m[nPairs] = photon.M();
-        diphoton_eta[nPairs] = photon.Eta();
-        diphoton_phi[nPairs] = photon.Phi();
-        diphoton_e1[nPairs] = photon1.E();
-        diphoton_e2[nPairs] = photon2.E();
-        diphoton_eta1[nPairs] = photon1.Eta();
-        diphoton_eta2[nPairs] = photon2.Eta();
-        diphoton_phi1[nPairs] = photon1.Phi();
-        diphoton_phi2[nPairs] = photon2.Phi();
-        diphoton_idx1[nPairs] = idx1;
-        diphoton_idx2[nPairs] = idx1 + photonidx2;
-        nPairs++;
-      }
-    }
-    nClusters++;
-  }
-
-  if(_enablemesoninfo && nPairs==0) return Fun4AllReturnCodes::ABORTEVENT;
-*/
 
   if(doJets){
     JetContainer* Jets = static_cast<JetContainer*>(findNode::getClass<JetContainer>(topNode, jetnodenameunsub));
@@ -595,8 +458,6 @@ int CaloAna::process_towers(PHCompositeNode* topNode)
       maxjetpt = std::max(maxjetpt, jet_pt[nJets]);
       jet_calib_pt[nJets] = index_jet_calib[index_counter-1];
 
-   //   std::cout << "jet pt vs jet pt calib : " << jet_pt[nJets] << " / " << jet_calib_pt[nJets] << std::endl;
-      
       m_jetfrac_emcal[nJets] = 0;
       m_jetfrac_ihcal[nJets] = 0;
       m_jetfrac_ohcal[nJets] = 0;
@@ -654,11 +515,6 @@ int CaloAna::process_towers(PHCompositeNode* topNode)
       nJets++;
     }
 
-    //bool pass_leadjet_cut = (maxjetpt >= _jet_leadminetcut);
-
-    //if(!isMC && (!pass_leadcluster_cut && !pass_leadjet_cut)) return Fun4AllReturnCodes::ABORTEVENT;
-
-    
     TowerBackground *bkg = findNode::getClass<TowerBackground>(topNode, "TowerInfoBackground_Sub2");
     const std::vector<float> &UE_EM = bkg->get_UE(0);
     const std::vector<float> &UE_IH = bkg->get_UE(1);
@@ -831,26 +687,6 @@ int CaloAna::ProcessGlobalEventInfo(PHCompositeNode* topNode){
   vy=-999;
     
   bool isglbvtx=true;
-/*
-  MbdVertexMap *mbdvtxmap = findNode::getClass<MbdVertexMap>(topNode,"MbdVertexMap");
-  if(!mbdvtxmap || mbdvtxmap->empty()){ 
-    isglbvtx=false;
-  }
-  if(isglbvtx){
-    MbdVertex *bvertex= nullptr;
-    if (mbdvtxmap)
-    {
-      for (MbdVertexMap::ConstIter mbditer= mbdvtxmap->begin(); mbditer != mbdvtxmap->end(); ++mbditer)
-      {
-        bvertex = mbditer->second;
-      }
-      if(!bvertex){std::cout << "could not find globalvtxmap iter :: set vtx to (-999,-999,-999)" << std::endl;}
-      else if(bvertex){
-        m_vertex = bvertex->get_z();
-      }
-    }
-  }
-*/
 
   GlobalVertexMap *globalvtxmap = findNode::getClass<GlobalVertexMap>(topNode,"GlobalVertexMap");
   if(!globalvtxmap){
@@ -873,7 +709,6 @@ int CaloAna::ProcessGlobalEventInfo(PHCompositeNode* topNode){
       }
       if(vertices.size() >1)
       {
-        //std::cout << "More than one vertex of selected type!" << std::endl;
       }
     }
   }
@@ -924,15 +759,6 @@ int CaloAna::ProcessGlobalEventInfo(PHCompositeNode* topNode){
     centbin = centile*100;
     isMinBias = false;//minimumbiasinfo->isAuAuMinimumBias(); 
   }   
-
-/*  MinimumBiasInfo *minimumbiasinfo = findNode::getClass<MinimumBiasInfo>(topNode, "MinimumBiasInfo");
-  if (!minimumbiasinfo)
-  {   
-    std::cout << "no minimumbias node " << std::endl;
-    return Fun4AllReturnCodes::ABORTRUN;
-  }  
-*/
-  //if(!isMinBias) return Fun4AllReturnCodes::ABORTEVENT;
 
   return Fun4AllReturnCodes::EVENT_OK;
 }

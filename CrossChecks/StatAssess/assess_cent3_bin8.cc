@@ -1,16 +1,3 @@
-// Stat-assessment of cent3, truth bin 8 (51-60 GeV) for nominal dijet0 + ptrecoweight0.
-// Question: is that bin statistically usable post-unfolding?
-//
-// Tests:
-//   (1) Existing per-iter fractional sigmas (data / MC / iter) at N*-1, N*, N*+1
-//   (2) Data Poisson toy band: median + 16/84 percentile of Y_unfold[bin8] over N_toy toys
-//       (also skew / RMS / mean-vs-median to flag asymmetric error)
-//   (3) Coverage / pull test: throw truth-like reco via response, Poisson-fluctuate,
-//       unfold, pull = (Y_toy - Y_truth_nom)/sigma_unfold per toy; report mean and width
-//   (4) Drop-the-bin: zero reco bin 7 (the [51,60) reco) and unfold; compare bin 8 truth
-//
-// Run from the analysis root dir:
-//   root -l -b -q CrossChecks/StatAssess/assess_cent3_bin8.cc
 
 #include <algorithm>
 #include <cmath>
@@ -46,7 +33,6 @@ namespace
   constexpr int kNDataToys = 2000;
   constexpr int kSeed = 424242;
 
-  // Inputs: nominal unfolding output + itertotal file + raw HistMaker input.
   const char *kFNom    = "Unfolding/unfolding_output_dijet0_ptrecoweight0.root";
   const char *kFIter   = "Unfolding/itertotal_dijet0_ptrecoweight0_bin3to8.root";
   const char *kFData   = "HistMaker/inputdatarecohist_jet_isMB0_dijet0.root";
@@ -92,9 +78,6 @@ void assess_cent3_bin8()
     return;
   }
 
-  // --------------------------------------------------------------------------
-  // Pull existing toy-derived sigmas (these are *fractional* unc per bin per iter)
-  // --------------------------------------------------------------------------
   auto *p_iter = (TParameter<int>*)fiter->Get("selected_iter_total_metric_cent3");
   const int Nstar = p_iter ? p_iter->GetVal() : 1;
   auto *p_ndt   = (TParameter<int>*)fiter->Get("n_data_toys_cent3");
@@ -117,9 +100,6 @@ void assess_cent3_bin8()
                 it, sd, sm, sit, stot));
   }
 
-  // --------------------------------------------------------------------------
-  // Nominal unfolded value Y_unfold[bin8] at N*
-  // --------------------------------------------------------------------------
   auto *h_purity     = (TH1D*)fnom->Get("h_purity_cent3_nominal");
   auto *h_efficiency = (TH1D*)fnom->Get("h_efficiency_cent3_nominal");
   auto *response_nom = (RooUnfoldResponse*)fnom->Get("response_cent3_nominal");
@@ -139,9 +119,6 @@ void assess_cent3_bin8()
   report(Form("nominal Y_unfold[bin8] @ N*=%d : %.4f  (RooUnfold sigma = %.4f, frac = %.3f)",
               Nstar, Y_nom, sig_unf, (Y_nom>0?sig_unf/Y_nom:-1)));
 
-  // --------------------------------------------------------------------------
-  // (2) Data Poisson toys: store full Y_unfold[bin8] distribution
-  // --------------------------------------------------------------------------
   hline(log, "(2) Data Poisson toy band: full distribution of Y_unfold[bin8]");
   hline(std::cout, "(2) Data Poisson toy band: full distribution of Y_unfold[bin8]");
   TRandom3 rng(kSeed);
@@ -190,16 +167,8 @@ void assess_cent3_bin8()
   TH1D *h_ytoys = new TH1D("h_y_toys_cent3_bin8", ";Y_{unfold}[bin8];toys", 80, ylo, yhi);
   for (double v : ytoys) h_ytoys->Fill(v);
 
-  // --------------------------------------------------------------------------
-  // (3) Coverage / pull test
-  //   Use h_reco_nom_total (MC reco total at this cent) as the *expected reco*,
-  //   Poisson-fluctuate, unfold, compute pull = (Y_toy - Y_truth_nom)/sigma_unf_toy
-  //   for bin 8.  Mean(pull)~0, std(pull)~1 if uncertainty is honest.
-  // --------------------------------------------------------------------------
   hline(log, "(3) Coverage / pull test for truth bin 8");
   hline(std::cout, "(3) Coverage / pull test for truth bin 8");
-  // Bring MC reco AND truth onto the data normalization so toy reco is data-like and
-  // the residual (Y_unfold_toy - Y_truth) is in the same units.
   const double scale_to_data = (h_reco_nom_total->Integral()>0)
       ? h_data_input->Integral()/h_reco_nom_total->Integral() : 1.0;
   const double Y_truth_nom = h_truth_nom->GetBinContent(kTruthBin) * scale_to_data;
@@ -247,9 +216,6 @@ void assess_cent3_bin8()
   TH1D *h_pull = new TH1D("h_pull_cent3_bin8", ";pull;toys", 60, -5, 5);
   for (double v: pulls) h_pull->Fill(v);
 
-  // --------------------------------------------------------------------------
-  // (4) Drop-the-bin (zero reco bin 7)
-  // --------------------------------------------------------------------------
   hline(log, "(4) Drop the last reco bin (zero reco bin 7) and re-unfold");
   hline(std::cout, "(4) Drop the last reco bin (zero reco bin 7) and re-unfold");
   TH1D *h_data_dropped = clone_hist(h_data_input, "h_data_input_dropped");
@@ -270,10 +236,6 @@ void assess_cent3_bin8()
   delete r_drop.final;
   delete h_data_dropped;
 
-  // --------------------------------------------------------------------------
-  // Persist outputs
-  // --------------------------------------------------------------------------
-  // Build a TH1D version of the drop-the-bin comparison for plotting
   TH1D *h_drop = clone_hist(unfold_nom.final, "h_unfold_dropbin_cent3");
   {
     // re-run drop unfold once more to populate (cheap)
@@ -297,9 +259,6 @@ void assess_cent3_bin8()
   h_drop ->Write();
   fout->Close();
 
-  // Compute consistent fractional uncertainties from THIS run (data: 2000 toys),
-  // while iter and MC come from the existing itertotal file (1000 toys; iter is
-  // deterministic, MC is negligible).
   const double frac_data_new = rms / std::max(1e-12, med);
   const double frac_mc       = h_mc_bin  ->GetBinContent(Nstar, kTruthBin);
   const double frac_iter     = h_iter_bin->GetBinContent(Nstar, kTruthBin);
@@ -307,12 +266,6 @@ void assess_cent3_bin8()
                                        + frac_mc*frac_mc
                                        + frac_iter*frac_iter);
 
-  // ==========================================================================
-  // 3 separate PDFs, sPHENIX standard style (760x620 each).
-  //   - header block: upper right (sPHENIX / O+O / Cent. / pT range / dijet0)
-  //   - legend:       upper left
-  //   - solid bands (no alpha), no decorative dashed lines
-  // ==========================================================================
   const int    kCW = 760, kCH = 620;
   const double xhdr = 0.70, yhdr = 0.88, ydhdr = 0.06;
   auto draw_header = [&]() {
@@ -325,7 +278,6 @@ void assess_cent3_bin8()
   };
   (void)Nstar;
 
-  // ---------- Plot 1: toy band of Y_unfold[bin8] -----------------------------
   {
     TCanvas c1("c_assess_cent3_bin8_toyband", "", kCW, kCH);
     c1.SetTicks(1, 1);
@@ -389,7 +341,6 @@ void assess_cent3_bin8()
     delete frame;
   }
 
-  // ---------- Plot 2: pull distribution --------------------------------------
   {
     TCanvas c2("c_assess_cent3_bin8_pull", "", kCW, kCH);
     c2.SetTicks(1, 1);
@@ -418,7 +369,6 @@ void assess_cent3_bin8()
     gauss->SetLineColor(kBlack); gauss->SetLineWidth(3);
     gauss->Draw("same");
 
-    // dashed reference at x=0, drawn AFTER the histogram so it sits on top
     TLine *l0 = new TLine(0.0, 0.0, 0.0, h_pull->GetMaximum() * 1.10);
     l0->SetLineColor(kBlack);
     l0->SetLineStyle(2);
@@ -439,7 +389,6 @@ void assess_cent3_bin8()
     delete frame;
   }
 
-  // ---------- Plot 3: drop-the-bin -------------------------------------------
   TH1D *h_nom_plot = clone_hist(unfold_nom.final, "h_nom_plot");
   {
     TCanvas c3("c_assess_cent3_bin8_dropbin", "", kCW, kCH);

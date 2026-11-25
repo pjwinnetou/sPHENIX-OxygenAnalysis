@@ -1,18 +1,3 @@
-// fit_rcp_020.cc
-//
-// Profile-likelihood chi^2 fit of R_CP (0-20% / 60-80%) to pol0 (constant)
-// and pol1 (linear in pT), with 6 nuisance parameters (JES, JER,
-// Iter, Prior, MBDeff, Background) treated with bifurcated up/down handling.
-//
-// Statistics:
-//   chi^2 = sum_i [ data_i - f(pT_i) * (1 + sum_k theta_k * delta_i,k(sign)) ]^2
-//                / sigma_stat,i^2
-//         + sum_k theta_k^2
-//   delta_i,k(sign) = h_unc_rcp_<src>_up_020(i)    if theta_k >= 0
-//                     h_unc_rcp_<src>_down_020(i)  if theta_k <  0
-//
-// Reference: PDG 2025 Statistics review (Ch. 40, G. Cowon), Sec. 40.2.6
-// "Nuisance parameters" / 40.2.6.1 "Frequentist treatment".
 
 #include <array>
 #include <iostream>

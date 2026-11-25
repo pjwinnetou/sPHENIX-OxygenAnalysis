@@ -1,8 +1,3 @@
-// Overlay MC MBD-efficiency for dijet0 vs dijet1 (E and pT). Per centrality.
-// Reads:  mbdeff_mc_dijet0.root, mbdeff_mc_dijet1.root
-// Writes: mbd_effall_plots_mc_dijet_compare/c_mc_compare_heffall(_pt)_*.pdf
-//         compare_mc_dijet0_vs_dijet1.{root,pdf}
-//         compare_mc_dijet0_vs_dijet1_pt.pdf
 
 #include <iostream>
 #include <string>

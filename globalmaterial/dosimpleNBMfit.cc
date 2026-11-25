@@ -91,8 +91,6 @@ void dosimpleNBMfit()
   double alpha = 1.0;
   double N     = 1000.0;
 
-  // Read the MC MBD charge sum at the best scale factor from mb_mbd_scale_fit.root
-  // (which is also what GetMbdChargeSumScaleMC() returns), via best_scale_index.
   double lowfit  = 20;
   double highfunc = 450;
 
@@ -192,8 +190,6 @@ void dosimpleNBMfit()
   drawText("|v_{z}| < 60 cm", xpos, ypos, 1, 16);
   drawText("MBD N_{hit}^{N&S} #kern[-0.38]{#geq} 1", xpos, ypos - ydiff, 1, 16);
   drawText(Form("k = %.3f, #kern[-0.36]{#mu} = %.3f", fNBD->GetParameter(1), fNBD->GetParameter(0)), xpos, ypos - 2 * ydiff, 1, 16);
-  //drawText("Best MB scale: x1.24", xpos, ypos - 2*ydiff, 1, 16);
-  //drawText(Form("Fit range: %.0f < Q_{MBD} < %.0f", lowfit, highfunc), xpos, ypos - 3*ydiff, 1, 16);
 
   pad2->cd();
   TH1D *hratio = (TH1D*) hMBD->Clone("h_data_fit_ratio");
@@ -229,7 +225,6 @@ void dosimpleNBMfit()
   unity->SetLineColor(kGray+2);
   unity->Draw();
 
-  // ---------- Build one deterministic CDF from the fitted TF1 ----------
   const int nCdfSteps = 200000;
   const double dxCdf = fullRangeMax / nCdfSteps;
   std::vector<double> xCdf(nCdfSteps + 1, 0.);
@@ -264,8 +259,6 @@ void dosimpleNBMfit()
 
   const double fitTotalForCent = integralFromCdf(0., fullRangeMax);
   const double binWidth = hMBD->GetBinWidth(1);
-  // TF1::Integral returns area in x, while TH1::Integral returns counts summed over bins.
-  // Convert the TF1 area back to expected counts by dividing by the histogram bin width.
   const double fitTotalTF1  = fNBD->Integral(0., fullRangeMax) / binWidth;
   const double dataTotalAll = hMBD->Integral(1, hMBD->GetNbinsX());
   const double event_selection_eff = (fitTotalTF1 > 0) ? 100.0 * dataTotalAll / fitTotalTF1 : 0.0;
@@ -275,12 +268,8 @@ void dosimpleNBMfit()
 
   c1->SaveAs("mbdnbmfit.pdf");
 
-  // ---------- CENTRALITY BOUNDARIES FROM TF1 ----------
-  // Use the same precomputed CDF for both boundary-finding and the cross-check.
-  // That makes the 1% fractions numerically identical by construction.
   auto findCentBounds = [&](int nDiv) -> std::vector<double>
   {
-    // xbounds[0] = upper edge (0% = most central), xbounds[nDiv] = lower edge
     std::vector<double> xb(nDiv + 1, 0.);
     xb[0] = fullRangeMax;
     for (int ip = 1; ip <= nDiv; ip++)
@@ -335,7 +324,6 @@ void dosimpleNBMfit()
   std::cout << "60-80%:  " << xb1[80] << " <  Q_MBD < " << xb1[60] << "\n";
   std::cout << "===========================================================\n";
 
-  // ---------- CENTRALITY UNIFORMITY CHECK (read back from saved txt) ----------
   std::vector<double> xb1_from_file(101, 0.);
   xb1_from_file[0] = fullRangeMax;
   {

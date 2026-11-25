@@ -21,6 +21,7 @@
 
 #include "../Headers/basicplotutils.h"
 #include "../Headers/analysiscuts.h"
+#include "../Headers/jettreesetup.h"
 
 namespace
 {
@@ -145,7 +146,7 @@ namespace
   double sphenix_posy2d = 0.87;
   double sphenix_dy = 0.05;
 
-  void draw_ue_1d_per_ptbin(TFile* fin, int idijet, bool apply_emcal_frac_cut = false)
+  void draw_ue_1d_per_ptbin(TFile* fin, int idijet, const char* rSuffix, bool apply_emcal_frac_cut = false)
   {
     const TString out_tag = draw_output_tag(idijet, apply_emcal_frac_cut);
     const char* dtag = draw_dijet_tag(idijet);
@@ -155,11 +156,11 @@ namespace
     const char* cent_labels[nsel] = {"0-100%", "0-20%", "20-40%", "40-60%", "60-80%"};
 
     for (int ic = 0; ic < nsel; ++ic) {
-      TH2D* h2d = static_cast<TH2D*>(fin->Get(Form("h2_data_%s_total_vs_pt_%s", dtag, cent_keys[ic])));
-      TH2D* h2m = static_cast<TH2D*>(fin->Get(Form("h2_mc_%s_total_vs_pt_%s",   dtag, cent_keys[ic])));
+      TH2D* h2d = static_cast<TH2D*>(fin->Get(Form("h2_data_%s_total_vs_pt_%s_%s", dtag, cent_keys[ic], rSuffix)));
+      TH2D* h2m = static_cast<TH2D*>(fin->Get(Form("h2_mc_%s_total_vs_pt_%s_%s",   dtag, cent_keys[ic], rSuffix)));
       if (!h2d || !h2m) {
-        std::cerr << "Missing h2_pt histograms for " << dtag << " " << cent_keys[ic]
-                  << " — rerun make_ue_hists to regenerate." << std::endl;
+        std::cerr << "Missing h2_pt histograms for " << dtag << " " << cent_keys[ic] << " " << rSuffix
+                  << " -- rerun make_ue_hists to regenerate." << std::endl;
         continue;
       }
 
@@ -169,8 +170,8 @@ namespace
         const int iptlabel = static_cast<int>(islot) + 1;
         const TString ptlabel = draw_pt_bin_label(h2d->GetXaxis(), ipt);
 
-        TH1D* hd = h2d->ProjectionY(Form("hd_pt%d_%s_%s", ipt, dtag, cent_keys[ic]), ipt, ipt);
-        TH1D* hm = h2m->ProjectionY(Form("hm_pt%d_%s_%s", ipt, dtag, cent_keys[ic]), ipt, ipt);
+        TH1D* hd = h2d->ProjectionY(Form("hd_pt%d_%s_%s_%s", ipt, dtag, cent_keys[ic], rSuffix), ipt, ipt);
+        TH1D* hm = h2m->ProjectionY(Form("hm_pt%d_%s_%s_%s", ipt, dtag, cent_keys[ic], rSuffix), ipt, ipt);
         hd->SetDirectory(nullptr);
         hm->SetDirectory(nullptr);
 
@@ -183,7 +184,7 @@ namespace
         hm->SetMarkerStyle(24); hm->SetMarkerSize(0.7);
         hm->SetMarkerColor(kRed + 1); hm->SetLineColor(kRed + 1); hm->SetLineWidth(2);
 
-        TCanvas* c = new TCanvas(Form("c_ue1d_pt%d_%s_%s", ipt, dtag, cent_keys[ic]), "", 700, 600);
+        TCanvas* c = new TCanvas(Form("c_ue1d_pt%d_%s_%s_%s", ipt, dtag, cent_keys[ic], rSuffix), "", 700, 600);
         c->SetLeftMargin(0.13); c->SetRightMargin(0.05);
         c->SetTopMargin(0.09);  c->SetBottomMargin(0.13);
         c->SetTicks(1, 1);
@@ -215,21 +216,22 @@ namespace
         drawText("|#eta_{jet}| < 0.7",                sphenix_posx - 0.37, sphenix_posy-sphenix_dy*4, kBlack, 16);
         drawText(draw_timing_label().c_str(),          sphenix_posx - 0.37, sphenix_posy-sphenix_dy*5, kBlack, 16);
 
-        gSystem->mkdir(Form("plots_ue/%s/ue_1d_per_ptbin", out_tag.Data()), true);
-        c->SaveAs(Form("plots_ue/%s/ue_1d_per_ptbin/ue_total_1d_pt%d_%s.pdf",
-                       out_tag.Data(), iptlabel, cent_keys[ic]));
+        gSystem->mkdir(Form("plots_ue/%s/%s/ue_1d_per_ptbin", out_tag.Data(), rSuffix), true);
+        c->SaveAs(Form("plots_ue/%s/%s/ue_1d_per_ptbin/ue_total_1d_pt%d_%s.pdf",
+                       out_tag.Data(), rSuffix, iptlabel, cent_keys[ic]));
         delete hd; delete hm; delete c;
       }
     }
   }
 
   void draw_ue_one(TFile* fin, const char* sample, int idijet, int il, int ix, int ic,
+                   const char* rSuffix,
                    bool apply_emcal_frac_cut = false)
   {
     const TString skey = Form("%s_%s", sample, draw_dijet_tag(idijet));
     const TString out_tag = draw_output_tag(idijet, apply_emcal_frac_cut);
-    const TString hname = Form("h2_%s_%s_vs_%s_%s", skey.Data(), draw_layer_name(il), draw_x_name(ix), draw_cent_name(ic));
-    const TString pname = Form("p_%s_%s_vs_%s_%s", skey.Data(), draw_layer_name(il), draw_x_name(ix), draw_cent_name(ic));
+    const TString hname = Form("h2_%s_%s_vs_%s_%s_%s", skey.Data(), draw_layer_name(il), draw_x_name(ix), draw_cent_name(ic), rSuffix);
+    const TString pname = Form("p_%s_%s_vs_%s_%s_%s", skey.Data(), draw_layer_name(il), draw_x_name(ix), draw_cent_name(ic), rSuffix);
 
     TH2D* h = static_cast<TH2D*>(fin->Get(hname));
     TProfile* p = static_cast<TProfile*>(fin->Get(pname));
@@ -238,7 +240,7 @@ namespace
       return;
     }
 
-    TCanvas* c = draw_make_canvas(Form("c_%s_%s_%s_%s", skey.Data(), draw_layer_name(il), draw_x_name(ix), draw_cent_name(ic)));
+    TCanvas* c = draw_make_canvas(Form("c_%s_%s_%s_%s_%s", skey.Data(), draw_layer_name(il), draw_x_name(ix), draw_cent_name(ic), rSuffix));
     h->GetXaxis()->SetTitle(draw_x_label(ix));
     h->GetYaxis()->SetTitle(Form("UE_{%s} [GeV]", draw_layer_label(il)));
     h->GetZaxis()->SetTitle("");
@@ -266,9 +268,9 @@ namespace
     drawText("p_{T}^{jet,calib} > 19 GeV", sphenix_posx2d, sphenix_posy2d-sphenix_dy*5, kBlack, 16);
     drawText(draw_timing_label().c_str(), sphenix_posx2d, sphenix_posy2d-sphenix_dy*6, kBlack, 16);
 
-    gSystem->mkdir(Form("plots_ue/%s", out_tag.Data()), true);
-    c->SaveAs(Form("plots_ue/%s/ue_%s_%s_vs_%s_%s.pdf",
-                   out_tag.Data(), sample, draw_layer_name(il), draw_x_name(ix), draw_cent_name(ic)));
+    gSystem->mkdir(Form("plots_ue/%s/%s", out_tag.Data(), rSuffix), true);
+    c->SaveAs(Form("plots_ue/%s/%s/ue_%s_%s_vs_%s_%s.pdf",
+                   out_tag.Data(), rSuffix, sample, draw_layer_name(il), draw_x_name(ix), draw_cent_name(ic)));
     delete c;
   }
 
@@ -368,18 +370,20 @@ void draw_ue_hists(const char* infile = "ue_hists.root",
   const int last_dijet = applyEmcalFracCut ? emcalFracDijetMode : 1;
 
   for (int idijet = first_dijet; idijet <= last_dijet; ++idijet) {
-    for (const char* sample : samples) {
-      for (int il = 0; il < kDrawNUELayers; ++il) {
-        for (int ix = 0; ix < 2; ++ix) {
-          draw_ue_one(fin, sample, idijet, il, ix, kDrawCentAll, applyEmcalFracCut);
+    for (int r = 0; r < kNR; ++r) {
+      const char* rs = kJetRSuffix[r];
+      for (const char* sample : samples) {
+        for (int il = 0; il < kDrawNUELayers; ++il) {
+          for (int ix = 0; ix < 2; ++ix) {
+            draw_ue_one(fin, sample, idijet, il, ix, kDrawCentAll, rs, applyEmcalFracCut);
+          }
         }
       }
+      draw_ue_1d_per_ptbin(fin, idijet, rs, applyEmcalFracCut);
     }
     draw_totalcalo_qa(fin, idijet, applyEmcalFracCut);
-    draw_ue_1d_per_ptbin(fin, idijet, applyEmcalFracCut);
   }
 
-  // two overlay plots: data vs MC for total UE, integrated centrality
   auto profile_to_graph = [](TProfile* p) -> TGraphErrors* {
     std::vector<double> vx, vy, vex, vey;
     for (int b = 1; b <= p->GetNbinsX(); ++b) {
@@ -422,10 +426,12 @@ void draw_ue_hists(const char* infile = "ue_hists.root",
 
   for (int idijet = first_dijet; idijet <= last_dijet; ++idijet) {
     const TString out_tag = draw_output_tag(idijet, applyEmcalFracCut);
+    for (int r = 0; r < kNR; ++r) {
+    const char* rs = kJetRSuffix[r];
     for (int ix = 0; ix < 2; ++ix) {
-    TProfile* pd = static_cast<TProfile*>(fin->Get(Form("p_data_%s_total_vs_%s_all", draw_dijet_tag(idijet), xvars[ix])));
-    TProfile* pm = static_cast<TProfile*>(fin->Get(Form("p_mc_%s_total_vs_%s_all",  draw_dijet_tag(idijet), xvars[ix])));
-    if (!pd || !pm) { std::cerr << "Missing profiles for " << draw_dijet_tag(idijet) << " " << xvars[ix] << std::endl; continue; }
+    TProfile* pd = static_cast<TProfile*>(fin->Get(Form("p_data_%s_total_vs_%s_all_%s", draw_dijet_tag(idijet), xvars[ix], rs)));
+    TProfile* pm = static_cast<TProfile*>(fin->Get(Form("p_mc_%s_total_vs_%s_all_%s",  draw_dijet_tag(idijet), xvars[ix], rs)));
+    if (!pd || !pm) { std::cerr << "Missing profiles for " << draw_dijet_tag(idijet) << " " << xvars[ix] << " " << rs << std::endl; continue; }
 
     TGraphErrors* gd    = profile_to_graph(pd);
     TGraphErrors* gm    = profile_to_graph(pm);
@@ -440,8 +446,8 @@ void draw_ue_hists(const char* infile = "ue_hists.root",
     gratio->SetMarkerStyle(20); gratio->SetMarkerSize(0.7);
     gratio->SetMarkerColor(kBlack); gratio->SetLineColor(kBlack);
 
-    TCanvas* c = new TCanvas(Form("c_ue_total_vs_%s_%s_overlay", out_tag.Data(), xvars[ix]),
-                             Form("c_ue_total_vs_%s_%s_overlay", out_tag.Data(), xvars[ix]), 700, 800);
+    TCanvas* c = new TCanvas(Form("c_ue_total_vs_%s_%s_%s_overlay", out_tag.Data(), xvars[ix], rs),
+                             Form("c_ue_total_vs_%s_%s_%s_overlay", out_tag.Data(), xvars[ix], rs), 700, 800);
     TPad* pad1 = new TPad("pad1", "", 0., 0.30, 1., 1.0);
     TPad* pad2 = new TPad("pad2", "", 0., 0.00, 1., 0.30);
     pad1->SetLeftMargin(0.13); pad1->SetRightMargin(0.05);
@@ -453,7 +459,7 @@ void draw_ue_hists(const char* infile = "ue_hists.root",
     pad1->Draw(); pad2->Draw();
 
     pad1->cd();
-    TH1D* hframe = new TH1D(Form("hframe_%s_%s", xvars[ix], out_tag.Data()), "", 1, 0., xmax[ix]);
+    TH1D* hframe = new TH1D(Form("hframe_%s_%s_%s", xvars[ix], out_tag.Data(), rs), "", 1, 0., xmax[ix]);
     hframe->GetXaxis()->SetLabelSize(0);
     hframe->GetYaxis()->SetTitle("<UE_{total}> [GeV]");
     hframe->GetYaxis()->CenterTitle();
@@ -483,7 +489,7 @@ void draw_ue_hists(const char* infile = "ue_hists.root",
     drawText(draw_timing_label().c_str(),        sphenix_posx, sphenix_posy-sphenix_dy*6, kBlack, 16);
 
     pad2->cd();
-    TH1D* hframe2 = new TH1D(Form("hframe2_%s_%s", xvars[ix], out_tag.Data()), "", 1, 0., xmax[ix]);
+    TH1D* hframe2 = new TH1D(Form("hframe2_%s_%s_%s", xvars[ix], out_tag.Data(), rs), "", 1, 0., xmax[ix]);
     hframe2->GetXaxis()->SetTitle(xlabels[ix]);
     hframe2->GetYaxis()->SetTitle("Data/MC");
     hframe2->GetXaxis()->CenterTitle(); hframe2->GetYaxis()->CenterTitle();
@@ -497,13 +503,13 @@ void draw_ue_hists(const char* infile = "ue_hists.root",
     TLine* line = new TLine(0., 1., xmax[ix], 1.);
     line->SetLineStyle(2); line->SetLineColor(kGray + 1); line->Draw();
 
-    gSystem->mkdir(Form("plots_ue/%s", out_tag.Data()), true);
-    c->SaveAs(Form("plots_ue/%s/ue_total_overlay_vs_%s_all.pdf", out_tag.Data(), xvars[ix]));
+    gSystem->mkdir(Form("plots_ue/%s/%s", out_tag.Data(), rs), true);
+    c->SaveAs(Form("plots_ue/%s/%s/ue_total_overlay_vs_%s_all.pdf", out_tag.Data(), rs, xvars[ix]));
     delete hframe; delete hframe2; delete gd; delete gm; delete gratio; delete line; delete c;
+    }
     }
   }
 
-  // <UE_total> vs jet pT, all centralities + integrated, data vs MC
   {
     auto profile_to_bins_graph = [](TProfile* p, const std::vector<int>& pt_bins) -> TGraphErrors* {
       std::vector<double> vx, vy, vex, vey;
@@ -524,26 +530,28 @@ void draw_ue_hists(const char* infile = "ue_hists.root",
     int cent_colors[nsel] = {kBlack, kRed+1, kBlue+1, kGreen+2, kMagenta+1};
 
   for (int idijet = first_dijet; idijet <= last_dijet; ++idijet) {
+  for (int r = 0; r < kNR; ++r) {
+    const char* rs = kJetRSuffix[r];
     const TString out_tag = draw_output_tag(idijet, applyEmcalFracCut);
-    TProfile* pref = static_cast<TProfile*>(fin->Get(Form("p_data_%s_total_vs_pt_all", draw_dijet_tag(idijet))));
+    TProfile* pref = static_cast<TProfile*>(fin->Get(Form("p_data_%s_total_vs_pt_all_%s", draw_dijet_tag(idijet), rs)));
     if (!pref) {
-      std::cerr << "Missing reference pt profile for " << draw_dijet_tag(idijet) << std::endl;
+      std::cerr << "Missing reference pt profile for " << draw_dijet_tag(idijet) << " " << rs << std::endl;
       continue;
     }
     const std::vector<int> pt_bins = draw_selected_pt_bins(pref->GetXaxis());
     const int npt_slots = static_cast<int>(pt_bins.size());
     if (npt_slots == 0) {
-      std::cerr << "No selected pt bins for " << draw_dijet_tag(idijet) << std::endl;
+      std::cerr << "No selected pt bins for " << draw_dijet_tag(idijet) << " " << rs << std::endl;
       continue;
     }
 
-    TCanvas* c = new TCanvas(Form("c_ue_total_vs_pt_allcent_%s", out_tag.Data()),
-                             Form("c_ue_total_vs_pt_allcent_%s", out_tag.Data()), 800, 600);
+    TCanvas* c = new TCanvas(Form("c_ue_total_vs_pt_allcent_%s_%s", out_tag.Data(), rs),
+                             Form("c_ue_total_vs_pt_allcent_%s_%s", out_tag.Data(), rs), 800, 600);
     c->SetLeftMargin(0.13); c->SetRightMargin(0.05);
     c->SetBottomMargin(0.15); c->SetTopMargin(0.06);
     c->SetTicks(0, 1);
 
-    TH1D* hframe = new TH1D(Form("hframe_pt_%s", out_tag.Data()), "", npt_slots, 0., npt_slots);
+    TH1D* hframe = new TH1D(Form("hframe_pt_%s_%s", out_tag.Data(), rs), "", npt_slots, 0., npt_slots);
     for (int islot = 0; islot < npt_slots; ++islot) {
       hframe->GetXaxis()->SetBinLabel(islot + 1, draw_pt_bin_label(pref->GetXaxis(), pt_bins[islot]));
     }
@@ -565,16 +573,15 @@ void draw_ue_hists(const char* infile = "ue_hists.root",
     leg->AddEntry((TObject*)nullptr, "Data", "");
     leg->AddEntry((TObject*)nullptr, "Pythia+Hijing", "");
 
-    // shifts in [0,8] bin-index space: data clustered left, MC right, centralities spread within
     double shift_size = 0.05;
     double shift_offset = 0.25;
     double shift_point_cent_data[nsel] = {shift_size*1-shift_offset, shift_size*2-shift_offset, -shift_offset, -shift_size*1-shift_offset, -shift_size*2-shift_offset};
     double shift_point_cent_mc[nsel]   = {shift_offset+shift_size*1, shift_offset+shift_size*2, shift_offset, shift_offset-shift_size*1, shift_offset-shift_size*2};
 
     for (int ic = 0; ic < nsel; ++ic) {
-      TProfile* pd = static_cast<TProfile*>(fin->Get(Form("p_data_%s_total_vs_pt_%s", draw_dijet_tag(idijet), cent_keys[ic])));
-      TProfile* pm = static_cast<TProfile*>(fin->Get(Form("p_mc_%s_total_vs_pt_%s",  draw_dijet_tag(idijet), cent_keys[ic])));
-      if (!pd || !pm) { std::cerr << "Missing pt profiles for " << draw_dijet_tag(idijet) << " " << cent_keys[ic] << std::endl; continue; }
+      TProfile* pd = static_cast<TProfile*>(fin->Get(Form("p_data_%s_total_vs_pt_%s_%s", draw_dijet_tag(idijet), cent_keys[ic], rs)));
+      TProfile* pm = static_cast<TProfile*>(fin->Get(Form("p_mc_%s_total_vs_pt_%s_%s",  draw_dijet_tag(idijet), cent_keys[ic], rs)));
+      if (!pd || !pm) { std::cerr << "Missing pt profiles for " << draw_dijet_tag(idijet) << " " << cent_keys[ic] << " " << rs << std::endl; continue; }
 
       TGraphErrors* gd = profile_to_bins_graph(pd, pt_bins);
       TGraphErrors* gm = profile_to_bins_graph(pm, pt_bins);
@@ -610,9 +617,10 @@ void draw_ue_hists(const char* infile = "ue_hists.root",
     drawText(draw_dijet_label(idijet, applyEmcalFracCut), sphenix_posx, sphenix_posy-sphenix_dy*5, kBlack, 16);
     drawText(draw_timing_label().c_str(), sphenix_posx, sphenix_posy-sphenix_dy*6, kBlack, 16);
 
-    gSystem->mkdir(Form("plots_ue/%s", out_tag.Data()), true);
-    c->SaveAs(Form("plots_ue/%s/ue_total_vs_pt_allcent.pdf", out_tag.Data()));
+    gSystem->mkdir(Form("plots_ue/%s/%s", out_tag.Data(), rs), true);
+    c->SaveAs(Form("plots_ue/%s/%s/ue_total_vs_pt_allcent.pdf", out_tag.Data(), rs));
     delete hframe; delete c;
+  }
   }
   }
 

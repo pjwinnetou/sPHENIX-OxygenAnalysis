@@ -102,8 +102,6 @@ void makeunfolding_bintest(const bool apply_reco_pt_reweight = false, const bool
                    const bool applyTimeShiftCorrection = true,
                    int nworkers = 32)
 {
-  // bintest: paths are relative to bintest/ cwd, so prepend an extra ".." vs the
-  // nominal makeunfolding.cc helpers in unfolding_workflow.h
   TFile* fweightvz = TFile::Open(Form("../%s", UnfoldingWorkflow::corrections_weight_file(applyDijetCut, applyEmcalFracCut, applyEmcalFracCutNoUpper, applyTimeShiftCorrection).c_str()), "READ");
   if (!fweightvz || fweightvz->IsZombie()) {
     std::cerr << "Failed to open out_weights_datamc_vzweight_dijet" << applyDijetCut << ".root" << std::endl;
@@ -142,7 +140,6 @@ void makeunfolding_bintest(const bool apply_reco_pt_reweight = false, const bool
     return;
   }
 
-  // bintest: read the bintest-specific re-derived prior file from this dir.
   TFile* fprior = TFile::Open(UnfoldingWorkflow::option_root("baseline_prior_weights_bintest", apply_reco_pt_reweight, applyDijetCut, applyEmcalFracCut, applyEmcalFracCutNoUpper, applyTimeShiftCorrection).c_str(), "READ");
   if (!fprior || fprior->IsZombie()) {
     std::cerr << "Failed to open tagged baseline prior weights file" << std::endl;

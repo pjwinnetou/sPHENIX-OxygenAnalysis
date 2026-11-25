@@ -1,20 +1,3 @@
-// Bias factor + biased-vs-truth RCP for O+O Angantyr.
-//
-// Reads:  ../hadded/output_jet_merged.root  (output of run_macro.cc, hadded)
-// Writes (in current directory = FinalBias/):
-//     biasfactor_inc.pdf       — bias factor, inclusive MB (pure auto-correlation)
-//     biasfactor_sel.pdf       — bias factor, trigger-selected (smeared_f & b > 0.5)
-//     rcp_{inc,sel}_<num>_vs_<ref>.pdf  — biased + truth RCP per (num, ref) pair
-//
-// Bias factor pipeline:
-//     J(N_coll, p_T)       = h2jetncollref(N_coll, p_T) / hncollall(N_coll)
-//     htruth_cent(p_T)     = Σ_Ncoll P(N_coll | cent) · J(N_coll, p_T)
-//     b_cent(p_T)          = ( hjetpt[ic](p_T) / Nevt_cent ) / htruth_cent(p_T)
-//
-// Biased R_CP:
-//     R_CP(p_T) = ( hjetpt[c] / Nevt[c] ) / ( hjetpt[p] / Nevt[p] )  ×  <N_coll>_p / <N_coll>_c
-// Unbiased R_CP for the same smeared-Nch classes:
-//     R_CP^unbiased(p_T) = htruth[c](p_T) / htruth[p](p_T) × <N_coll>_p / <N_coll>_c
 
 #include <TFile.h>
 #include <TH1D.h>
@@ -32,14 +15,10 @@
 #include "/sphenix/user/jpark4/Utility/commonUtility.h"
 #include "/sphenix/user/jpark4/Utility/Style_jaebeom.h"
 
-// 5-bin centrality (basicplotutils.h ships 4 bins; BiasEffect uses 5)
 static const int         nCent5      = 5;
 static const std::string cent_str5[nCent5] = {"0-20%", "20-40%", "40-60%", "60-80%", "80-100%"};
 static const int         color5   [nCent5] = {kRed+1, kBlue-3, kGreen+2, kViolet-2, kOrange+1};
 
-// =====================================================================
-// Variable rebin helpers: 1 GeV bins below splitPt, wCoarse-GeV above.
-// =====================================================================
 static std::vector<double> MakeVarBins(double pTmin, double splitPt, double pTmax,
                                        double wFine = 1.0, double wCoarse = 5.0)
 {
@@ -49,8 +28,6 @@ static std::vector<double> MakeVarBins(double pTmin, double splitPt, double pTma
     return edges;
 }
 
-// Rebin TH2D Y axis with variable bin edges; X axis preserved as-is.
-// Old Y bins are assumed each fully contained in one new Y bin.
 static TH2D* RebinY2D_var(const TH2D* h, const std::vector<double>& yedges,
                           const char* newname)
 {
@@ -76,9 +53,6 @@ static TH2D* RebinY2D_var(const TH2D* h, const std::vector<double>& yedges,
     return h2;
 }
 
-// =====================================================================
-// Bias-factor utilities (from referencecodes/drawPlot.C)
-// =====================================================================
 static void NormBias2D(TH2D* h2d, TH1D* hncoll)
 {
     const int nbinsx = h2d->GetNbinsX();
@@ -127,9 +101,6 @@ static void MakeBiasHist(TH1D* hreco, double nevent, TH1D* htruth)
     if(nevent > 0) hreco->Scale(1.0 / nevent);
 }
 
-// =====================================================================
-// Per-version processor (suffix = "" or "_sel"; tag = "inc" or "sel")
-// =====================================================================
 static void process(TFile* fin, TFile* fout,
                     const std::string& suffix,
                     const std::string& tag)
@@ -140,7 +111,6 @@ static void process(TFile* fin, TFile* fout,
     const std::vector<double> varBins = MakeVarBins(pTmin, splitPt, pTmax);
     const int    nVarBins = (int)varBins.size() - 1;
 
-    // -------- read inputs --------
     TH2D* h2_raw       = (TH2D*) fin->Get(("h2jetncollref" + suffix).c_str());
     TH1D* hncollall_r  = (TH1D*) fin->Get(("hncollall"     + suffix).c_str());
     TH1D* hcountmb     = (TH1D*) fin->Get(("hcountmb"      + suffix).c_str());
@@ -155,7 +125,6 @@ static void process(TFile* fin, TFile* fout,
 
     NormBias2D(h2, hncollall);
 
-    // ----- per-centrality biased yields, unbiased predictions, and bias factors -----
     std::vector<TH1D*>  hjetpt(nCent5), hncoll_c(nCent5), htruth_samebin(nCent5), hbias(nCent5);
     std::vector<double> nev   (nCent5), meanNcoll(nCent5);
 
@@ -187,7 +156,6 @@ static void process(TFile* fin, TFile* fout,
         hbias[ic]->SetLineWidth  (2);
     }
 
-    // -------- Write bias factors + bias-factor ratios to ROOT file --------
     const std::vector<std::string> centTagW = {"0020", "2040", "4060", "6080", "80100"};
     if(fout){
         for(int ic = 0; ic < nCent5; ++ic){
@@ -206,11 +174,9 @@ static void process(TFile* fin, TFile* fout,
         for(int ic = 0; ic < 2; ++ic) writeRatio(ic, 2); // vs 40-60%
     }
 
-    // -------- label positions (drawRcpCombined convention) --------
     const double sphenixposx = 0.63, sphenixposy = 0.87, sphenix_ydiff = 0.07;
     const double xinfo       = 0.23, yinfo       = 0.36, ydiff_info    = 0.06;
 
-    // -------- Plot 1: bias factor --------
     {
         TCanvas* cb = new TCanvas(("cb_" + tag).c_str(), "bias factor", 700, 600);
         cb->SetTicks(1,1);
@@ -248,7 +214,6 @@ static void process(TFile* fin, TFile* fout,
         std::cout << "Saved biasfactor_" << tag << ".pdf\n";
     }
 
-    // -------- Plot 2: one PDF per (numerator, reference) pair --------
     const std::vector<std::string> centTag = {"0020", "2040", "4060", "6080", "80100"};
 
     auto draw_one_pair = [&](int ic, int iref)
@@ -276,7 +241,6 @@ static void process(TFile* fin, TFile* fout,
         l1->SetLineStyle(2); l1->SetLineColor(kGray+2); l1->SetLineWidth(2);
         l1->Draw("same");
 
-        // ---- Biased R_CP (full circles) ----
         TH1D* h_b_num = (TH1D*) hjetpt[ic  ]->Clone(("b_num_" + pairName).c_str());
         TH1D* h_b_den = (TH1D*) hjetpt[iref]->Clone(("b_den_" + pairName).c_str());
         if(nev[ic]   > 0) h_b_num->Scale(1.0 / nev[ic]);
@@ -290,7 +254,6 @@ static void process(TFile* fin, TFile* fout,
         h_b_num->SetLineWidth  (2);
         h_b_num->Draw("PE same");
 
-        // ---- Unbiased R_CP (open circles), same smeared-Nch classes ----
         TH1D* h_t_num = (TH1D*) htruth_samebin[ic  ]->Clone(("t_num_" + pairName).c_str());
         TH1D* h_t_den = (TH1D*) htruth_samebin[iref]->Clone(("t_den_" + pairName).c_str());
         h_t_num->Divide(h_t_den);
@@ -302,7 +265,6 @@ static void process(TFile* fin, TFile* fout,
         h_t_num->SetLineWidth  (2);
         h_t_num->Draw("PE same");
 
-        // ---- Legend with marker keys ----
         TLegend* leg = new TLegend(0.18, 0.72, 0.45, 0.88);
         leg->SetHeader(Form("%s / %s", cent_str5[ic].c_str(), cent_str5[iref].c_str()));
         leg->AddEntry(h_b_num, "Biased",                  "pe");
@@ -331,9 +293,6 @@ static void process(TFile* fin, TFile* fout,
     for(int ic = 0; ic < 2; ++ic) draw_one_pair(ic, 2);
 }
 
-// =====================================================================
-// Driver
-// =====================================================================
 void draw_biasfactor()
 {
     gStyle->SetOptStat(0);

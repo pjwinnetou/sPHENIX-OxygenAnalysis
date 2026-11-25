@@ -1,15 +1,3 @@
-// Overlay drawer for InputDataReco jet pT histograms (dijet0, isMB0).
-// Produces five PDFs in the c_sub_jet_pt_cent_overlay_isMB0 style:
-//   - c_sub_jet_pt_cent_overlay_isMB0_raw.pdf                     : h_sub_jet_pt_calib_cent_*_raw
-//   - c_sub_jet_pt_cent_overlay_isMB0_preunfold.pdf               : h_sub_jet_pt_calib_cent_*
-//     (mbdeff x timingeff x bkgpurity for dijet0/isMB0 — fed straight to unfolding)
-//   - c_sub_jet_pt_cent_overlay_isMB0_bkgpurityonly.pdf           : raw x bkgpurity (nominal hybrid,
-//     built on the fly from raw + ../BkgPurity/bkgpurity_fit_isMB0.root)
-//   - c_sub_jet_pt_cent_overlay_isMB0_bkgpurityonly_percentonly.pdf
-//     : raw x bkgpurity using per-centrality purity for ALL pT bins (no hybrid replacement
-//       above 30 GeV), from ../BkgPurity/bkgpurity_fit_isMB0_nohybrid.root
-//   - c_sub_jet_pt_cent_overlay_isMB0_bkgpurityonly_ratio.pdf      : per-centrality ratio
-//     bkgpurityonly_hybrid / bkgpurityonly_percentonly (≡ purity_hybrid / purity_percentonly)
 #include "TROOT.h"
 #include "TFile.h"
 #include "TStyle.h"
@@ -91,13 +79,8 @@ void DrawOverlay(TH1D* hAll, TH1D* hPerCent[nCentBins],
   double ydiff= 0.06;
   drawText("#bf{#it{sPHENIX}} Preliminary", xpos, ypos, 1, 24);
   drawText("O+O #kern[-0.34]{#sqrt{s_{NN}}} = 200 GeV", xpos, ypos-ydiff, 1, 21);
-//  drawText(trigger_str.c_str(), 0.71, 0.75, 1, 14);
-  //drawText(Form("|v_{z}| < %.f cm", vzcut), 0.71, 0.69, 1, 14);
   drawText("anti-k_{t} #kern[-0.8]{#it{R}}=0.4", xpos, ypos - ydiff*2, 1, 19);
   drawText(Form("|#eta| < %.1f", jet_eta_cut), xpos, ypos - ydiff*3, 1, 19);
-//  drawText(CorrTimingCutLabel().c_str(), 0.71, 0.57, 1, 14);
-//  drawText(applyDijetCut ? "Dijet cut" : "No dijet cut", 0.71, 0.51, 1, 14);
-//  drawText(version_label.c_str(), 0.18, 0.89, 1, 14);
 
   c->SaveAs(outpdf.c_str());
   delete c;
@@ -187,14 +170,12 @@ void drawInputDataCalibSubJetPtOverlay(bool isMB = false, bool applyDijetCut = f
     return;
   }
 
-  // --- Prepare V1: raw (no weighting) ---
   TH1D* hAll_raw = (TH1D*)f->Get("h_sub_jet_pt_calib_cent_all_raw");
   TH1D* hCent_raw[nCentBins];
   for(int ic=0; ic<nCentBins; ++ic){
     hCent_raw[ic] = (TH1D*)f->Get(Form("h_sub_jet_pt_calib_cent_%d_raw", ic));
   }
 
-  // --- Prepare V2: pre-unfolding (mbdeff x timingeff [x bkgpurity if dijet0/isMB0]) ---
   const bool has_bkgpurity = (!applyDijetCut && !isMB);
   const std::string preunfold_label = has_bkgpurity
       ? "Pre-unfolding (MBDeff #times timingeff #times bkgpurity)"
@@ -205,7 +186,6 @@ void drawInputDataCalibSubJetPtOverlay(bool isMB = false, bool applyDijetCut = f
     hCent_pre[ic] = (TH1D*)f->Get(Form("h_sub_jet_pt_calib_cent_%d", ic));
   }
 
-  // --- Prepare V3: bkg-purity only (raw x bkgpurity) — dijet0/isMB0 only ---
   TH1D* hAll_pur = nullptr;
   TH1D* hCent_pur[nCentBins] = {nullptr};
   TFile* fpur = nullptr;
@@ -238,7 +218,6 @@ void drawInputDataCalibSubJetPtOverlay(bool isMB = false, bool applyDijetCut = f
     }
   }
 
-  // --- Prepare V4: bkg-purity only, PER-CENT purity (no hybrid above 30 GeV) ---
   TH1D* hAll_pur_pc = nullptr;
   TH1D* hCent_pur_pc[nCentBins] = {nullptr};
   TFile* fpur_nh = nullptr;
@@ -271,7 +250,6 @@ void drawInputDataCalibSubJetPtOverlay(bool isMB = false, bool applyDijetCut = f
     }
   }
 
-  // --- Shared y-range: min=1, max=common across all log-overlay versions ---
   auto histsMax = [](TH1D* h, TH1D* arr[nCentBins]) -> double {
     double m = 0.0;
     if(h) m = std::max(m, h->GetMaximum());
@@ -315,7 +293,6 @@ void drawInputDataCalibSubJetPtOverlay(bool isMB = false, bool applyDijetCut = f
                 yMin, yMax);
   }
 
-  // --- V5: ratio bkgpurityonly_hybrid / bkgpurityonly_percentonly ---
   if(has_bkgpurity && hAll_pur && hAll_pur_pc){
     TH1D* hAll_ratio = (TH1D*)hAll_pur->Clone("h_bkgpurityonly_ratio_all");
     hAll_ratio->SetDirectory(nullptr);
@@ -329,7 +306,6 @@ void drawInputDataCalibSubJetPtOverlay(bool isMB = false, bool applyDijetCut = f
       hCent_ratio[ic]->Divide(hCent_pur_pc[ic]);
     }
 
-    // Auto y-range around 1.0 from all ratio bins inside 19-60 GeV
     double rmin = 1.0, rmax = 1.0;
     auto scan_range = [&](TH1D* h){
       if(!h) return;

@@ -1,6 +1,3 @@
-// Draw MC jet histograms from MakeBasicHistsJetsMC (histjet_MC_inclusive.root).
-// Mirrors drawBasicHistsJet.C (helpers, R_CP block). From HistMaker/Drawing:
-//   root -l drawBasicHistsJetMC.C+  then drawBasicHistsJetMC();
 
 #include "TROOT.h"
 #include "TFile.h"
@@ -15,6 +12,7 @@
 #include "/sphenix/user/jpark4/Utility/commonUtility.h"
 #include "/sphenix/user/jpark4/Utility/Style_jaebeom.h"
 #include "../../Headers/basicplotutils.h"
+#include "../../Headers/jettreesetup.h"
 
 void drawBasicHistsJetMC(bool isMB = false)
 {
@@ -30,46 +28,49 @@ void drawBasicHistsJetMC(bool isMB = false)
       return;
    }
 
+   for (int r_idx = 0; r_idx < kNR; ++r_idx) {
+   const char* rs = kJetRSuffix[r_idx];
+   gSystem->mkdir(Form("plots_jets_MC/%s", rs), true);
+
    TH1D *h_vz = (TH1D *)f->Get("h_vz");
    TH1D *h_mbd_chargesum = (TH1D *)f->Get("h_mbd_charge_sum");
    TH1D *h_mbd_meantime = (TH1D *)f->Get("h_mbd_mean_time");
    TH2D *h_mbd_chargesum_vs_centbin = (TH2D *)f->Get("h_mbd_charge_sum_vs_centbin");
    TH1D *h_totalemcal_et = (TH1D *)f->Get("h_totalemcal_et");
    TH1D *h_totalcalo_et = (TH1D *)f->Get("h_totalcalo_et");
-   TH1D *h_njets_reco = (TH1D *)f->Get("h_njets_reco");
-   TH1D *h_njets_truth = (TH1D *)f->Get("h_njets_truth");
+   TH1D *h_njets_reco = (TH1D *)f->Get(Form("h_njets_reco_%s", rs));
+   TH1D *h_njets_truth = (TH1D *)f->Get(Form("h_njets_truth_%s", rs));
 
-   TH1D *h_reco_jet_pt = (TH1D *)f->Get("h_reco_jet_pt");
-   TH1D *h_reco_jet_pt_calib = (TH1D *)f->Get("h_reco_jet_pt_calib");
-   TH1D *h_reco_jet_pt_calib_binned = (TH1D *)f->Get("h_reco_jet_pt_calib_binned");
-   TH1D *h_reco_jet_eta = (TH1D *)f->Get("h_reco_jet_eta");
-   TH1D *h_reco_jet_phi = (TH1D *)f->Get("h_reco_jet_phi");
-   TH2D *h_reco_jet_eta_phi = (TH2D *)f->Get("h_reco_jet_eta_phi");
+   TH1D *h_reco_jet_pt = (TH1D *)f->Get(Form("h_reco_jet_pt_%s", rs));
+   TH1D *h_reco_jet_pt_calib = (TH1D *)f->Get(Form("h_reco_jet_pt_calib_%s", rs));
+   TH1D *h_reco_jet_pt_calib_binned = (TH1D *)f->Get(Form("h_reco_jet_pt_calib_binned_%s", rs));
+   TH1D *h_reco_jet_eta = (TH1D *)f->Get(Form("h_reco_jet_eta_%s", rs));
+   TH1D *h_reco_jet_phi = (TH1D *)f->Get(Form("h_reco_jet_phi_%s", rs));
+   TH2D *h_reco_jet_eta_phi = (TH2D *)f->Get(Form("h_reco_jet_eta_phi_%s", rs));
 
-   TH1D *h_truth_jet_pt = (TH1D *)f->Get("h_truth_jet_pt");
-   TH1D *h_truth_jet_pt_binned = (TH1D *)f->Get("h_truth_jet_pt_binned");
-   TH1D *h_truth_jet_eta = (TH1D *)f->Get("h_truth_jet_eta");
-   TH1D *h_truth_jet_phi = (TH1D *)f->Get("h_truth_jet_phi");
-   TH2D *h_truth_jet_eta_phi = (TH2D *)f->Get("h_truth_jet_eta_phi");
+   TH1D *h_truth_jet_pt = (TH1D *)f->Get(Form("h_truth_jet_pt_%s", rs));
+   TH1D *h_truth_jet_pt_binned = (TH1D *)f->Get(Form("h_truth_jet_pt_binned_%s", rs));
+   TH1D *h_truth_jet_eta = (TH1D *)f->Get(Form("h_truth_jet_eta_%s", rs));
+   TH1D *h_truth_jet_phi = (TH1D *)f->Get(Form("h_truth_jet_phi_%s", rs));
+   TH2D *h_truth_jet_eta_phi = (TH2D *)f->Get(Form("h_truth_jet_eta_phi_%s", rs));
 
-   TH1D *h_leading_reco_pt_calib = (TH1D *)f->Get("h_leading_reco_pt_calib");
-   TH1D *h_leading_truth_pt = (TH1D *)f->Get("h_leading_truth_pt");
-   TH2D *h_leading_reco_vs_truth_pt = (TH2D *)f->Get("h_leading_reco_vs_truth_pt");
+   TH1D *h_leading_reco_pt_calib = (TH1D *)f->Get(Form("h_leading_reco_pt_calib_%s", rs));
+   TH1D *h_leading_truth_pt = (TH1D *)f->Get(Form("h_leading_truth_pt_%s", rs));
+   TH2D *h_leading_reco_vs_truth_pt = (TH2D *)f->Get(Form("h_leading_reco_vs_truth_pt_%s", rs));
 
    if (!h_vz || !h_reco_jet_pt_calib) {
-      std::cerr << "Error: missing core histograms in histjet_MC_inclusive.root" << std::endl;
-      f->Close();
-      return;
+      std::cerr << "Error: missing core histograms for " << rs << " in histjet_MC_inclusive.root" << std::endl;
+      continue;
    }
 
    TH1D *h_reco_jet_pt_cent[nCentBins];
    TH1D *h_reco_jet_pt_calib_cent[nCentBins];
    TH1D *h_truth_jet_pt_cent[nCentBins];
    for (int i = 0; i < nCentBins; i++) {
-      h_reco_jet_pt_cent[i] = (TH1D *)f->Get(Form("h_reco_jet_pt_cent_%d", i));
+      h_reco_jet_pt_cent[i] = (TH1D *)f->Get(Form("h_reco_jet_pt_cent_%d_%s", i, rs));
       h_reco_jet_pt_calib_cent[i] =
-          (TH1D *)f->Get(Form("h_reco_jet_pt_calib_cent_%d", i));
-      h_truth_jet_pt_cent[i] = (TH1D *)f->Get(Form("h_truth_jet_pt_cent_%d", i));
+          (TH1D *)f->Get(Form("h_reco_jet_pt_calib_cent_%d_%s", i, rs));
+      h_truth_jet_pt_cent[i] = (TH1D *)f->Get(Form("h_truth_jet_pt_cent_%d_%s", i, rs));
       if (h_reco_jet_pt_cent[i]) h_reco_jet_pt_cent[i]->Sumw2();
       if (h_reco_jet_pt_calib_cent[i]) h_reco_jet_pt_calib_cent[i]->Sumw2();
       if (h_truth_jet_pt_cent[i]) h_truth_jet_pt_cent[i]->Sumw2();
@@ -92,11 +93,9 @@ void drawBasicHistsJetMC(bool isMB = false)
    double etacut = 0.7;
 
    auto save_name = [&](const char *cname) {
-      return Form("plots_jets_MC/%s_isMB%d.pdf", cname, isMB ? 1 : 0);
+      return Form("plots_jets_MC/%s/%s_isMB%d.pdf", rs, cname, isMB ? 1 : 0);
    };
 
-   // Same pattern as drawBasicHistsJet.C make1Dcanvas
-   // truthVtxStamp: hist used |truthvz| cut (MC); else reco |v_z|
    auto make1Dcanvas = [&](TH1D *h, const char *xname, bool isLogy = false,
                              bool truthVtxStamp = false) -> TCanvas * {
       TCanvas *c = new TCanvas(Form("c_%s", h->GetName()), "", 600, 500);
@@ -128,7 +127,7 @@ void drawBasicHistsJetMC(bool isMB = false)
          drawText(Form("|v_{z}^{reco}| < %.f cm", vzcut), xpos, ypos - ydiff, 1, 14);
       drawText(Form("|#eta^{jet}| < %.1f", etacut), xpos, ypos - ydiff * 2, 1, 14);
       drawText("anti-k_{t} R=0.4", xpos, ypos - ydiff * 3, 1, 14);
-      c->SaveAs(Form("plots_jets_MC/%s_isMB%d.pdf", c->GetName(), isMB ? 1 : 0));
+      c->SaveAs(Form("plots_jets_MC/%s/%s_isMB%d.pdf", rs, c->GetName(), isMB ? 1 : 0));
       return c;
    };
 
@@ -157,7 +156,7 @@ void drawBasicHistsJetMC(bool isMB = false)
                sphenixposy - sphenix_ydiff, 1, 21);
       drawText(Form("%s", trigger_str.c_str()), xpos, ypos, 1, 14);
       drawText(Form("|#eta^{jet}| < %.1f", etacut), xpos, ypos - ydiff, 1, 14);
-      c->SaveAs(Form("plots_jets_MC/%s_isMB%d.pdf", c->GetName(), isMB ? 1 : 0));
+      c->SaveAs(Form("plots_jets_MC/%s/%s_isMB%d.pdf", rs, c->GetName(), isMB ? 1 : 0));
       return c;
    };
 
@@ -289,13 +288,11 @@ void drawBasicHistsJetMC(bool isMB = false)
                         "Leading Truth p_{T}^{jet} [GeV]",
                         "Leading Calib. p_{T}^{jet} [GeV]");
 
-   // --- R_CP style ratios (same skeleton as drawBasicHistsJet.C) -----------
    double maxy = 1.6;
    double leg_rcp_x1 = 0.64, leg_rcp_y1 = 0.55, leg_rcp_x2 = 0.88, leg_rcp_y2 = 0.78;
    xpos2d = 0.21;
    ypos2d = 0.87;
 
-   // Same R_CP recipe as drawBasicHistsJet.C (divide by 60–80%, scale Ncoll)
    auto make_rcp_stack = [&](TH1D **cent_hists, const char *clone_prefix,
                              const char *xtitle, const char *out_canvas,
                              bool truthVtxStamp = false) {
@@ -366,6 +363,8 @@ void drawBasicHistsJetMC(bool isMB = false)
                   "c_rcp_reco_calib", false);
    make_rcp_stack(ptr_truth, "h_rcp_truth", "Truth p_{T}^{jet} [GeV]", "c_rcp_truth",
                   true);
+
+   } // end for r_idx (multi-R scope)
 
    f->Close();
    std::cout << "drawBasicHistsJetMC: wrote plots under plots_jets_MC/" << std::endl;

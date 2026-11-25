@@ -1,6 +1,3 @@
-// Twin of compare_mbdeff_dijet.cc for the t_jet ±3 ns variant. Overlays dijet0
-// vs dijet1 for both E- and pT-binned heffall histograms. Outputs land in the
-// existing plots_mbdeff_dijet_compare/ directory with file names tagged _tjet3ns.
 
 #include <iostream>
 #include <string>
@@ -82,7 +79,6 @@ void run_one(TFile* f0, TFile* f1, TFile* fout, const char* plot_dir,
     drawText(labels[i].c_str(),                       0.58, 0.72, 1, 20);
     drawText("|t_{jet} - shift| < 3 ns",              0.58, 0.66, 1, 18);
 
-    // file stem: insert "_tjet3ns" right after the heffall(_pt) prefix
     std::string stem;
     auto inject = [&](const std::string& pref) {
       return pref + "tjet3ns_" + names[i].substr(pref.size());

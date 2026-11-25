@@ -18,6 +18,10 @@
 
 static const int kNQaSelections = nCentBins + 1;
 
+static const int   kNR_qa           = 6;
+static const char* kJetRSuffix_qa[kNR_qa] = { "r03","r04","r05","r06","r07","r08" };
+static const char* kJetRLabel_qa [kNR_qa] = { "0.3","0.4","0.5","0.6","0.7","0.8" };
+
 const char* qa_label(const int isel)
 {
   return (isel == 0) ? "all" : Form("cent%d", isel - 1);
@@ -69,7 +73,8 @@ void draw_compare_pdf(const char* pdf_name,
                       TH1D* h1,
                       const bool use_logy,
                       const char* ytitle,
-                      int icent)
+                      int icent,
+                      const char* r_label)
 {
   TCanvas* c = new TCanvas("c_compare", "", 700, 800);
   TPad* pad1 = new TPad("pad1", "", 0.0, 0.30, 1.0, 1.0);
@@ -145,7 +150,7 @@ void draw_compare_pdf(const char* pdf_name,
   if(icent==0) drawText(Form("%s, 0-100%%", title_text), xpos2d, ypos2d, 1, 18);
   else drawText(Form("%s, %s", title_text, cent_str[icent-1].c_str()), xpos2d, ypos2d, 1, 18);
   drawText("|#eta^{jet}| < 0.7", xpos2d, ypos2d - ydiff2d, 1, 18);
-  drawText("R=0.4", xpos2d, ypos2d - ydiff2d*2, 1, 18);
+  drawText(Form("R=%s", r_label), xpos2d, ypos2d - ydiff2d*2, 1, 18);
 
   pad2->cd();
   ratio->Divide(hnodijet);
@@ -182,9 +187,10 @@ void make_dijet_data_qa()
 {
   gStyle->SetOptStat(0);
 
-  TH1D* hraw[2][kNQaSelections] = {};
-  TH1D* hpuritycorr[2][kNQaSelections] = {};
-  TH1D* heff[2][kNQaSelections] = {};
+  // [R][dijet][isel] triply-indexed
+  TH1D* hraw[kNR_qa][2][kNQaSelections] = {};
+  TH1D* hpuritycorr[kNR_qa][2][kNQaSelections] = {};
+  TH1D* heff[kNR_qa][2][kNQaSelections] = {};
 
   for (int dijet = 0; dijet < 2; ++dijet) {
     TFile* fdata = TFile::Open(Form("../HistMaker/inputdatarecohist_jet_isMB0_dijet%d.root", dijet), "READ");
@@ -194,24 +200,35 @@ void make_dijet_data_qa()
       return;
     }
 
-    for (int isel = 0; isel < kNQaSelections; ++isel) {
-      const std::string raw_name = (isel == 0) ? "h_sub_jet_pt_calib_cent_all_raw" : Form("h_sub_jet_pt_calib_cent_%d_raw", isel - 1);
-      const std::string purity_name = (isel == 0) ? "h_purity_nominal" : Form("h_purity_cent%d_nominal", isel - 1);
-      const std::string eff_name = (isel == 0) ? "h_efficiency_nominal" : Form("h_efficiency_cent%d_nominal", isel - 1);
+    for (int ir = 0; ir < kNR_qa; ++ir) {
+      const char* rs = kJetRSuffix_qa[ir];
+      for (int isel = 0; isel < kNQaSelections; ++isel) {
+        const std::string raw_name = (isel == 0) ? Form("h_sub_jet_pt_calib_cent_all_raw_%s", rs)
+                                                 : Form("h_sub_jet_pt_calib_cent_%d_raw_%s", isel - 1, rs);
+        const std::string purity_name = (isel == 0) ? Form("h_purity_nominal_%s", rs)
+                                                    : Form("h_purity_cent%d_nominal_%s", isel - 1, rs);
+        const std::string eff_name = (isel == 0) ? Form("h_efficiency_nominal_%s", rs)
+                                                 : Form("h_efficiency_cent%d_nominal_%s", isel - 1, rs);
 
-      hraw[dijet][isel] = get_clone(fdata, raw_name.c_str(), Form("hraw_dijet%d_%s", dijet, qa_label(isel)));
-      TH1D* hpurity = get_clone(funfold, purity_name.c_str(), Form("hpurity_dijet%d_%s", dijet, qa_label(isel)));
-      heff[dijet][isel] = get_clone(funfold, eff_name.c_str(), Form("heff_dijet%d_%s", dijet, qa_label(isel)));
+        hraw[ir][dijet][isel] = get_clone(fdata, raw_name.c_str(),
+                                          Form("hraw_dijet%d_%s_%s", dijet, qa_label(isel), rs));
+        TH1D* hpurity = get_clone(funfold, purity_name.c_str(),
+                                  Form("hpurity_dijet%d_%s_%s", dijet, qa_label(isel), rs));
+        heff[ir][dijet][isel] = get_clone(funfold, eff_name.c_str(),
+                                          Form("heff_dijet%d_%s_%s", dijet, qa_label(isel), rs));
 
-      if (!hraw[dijet][isel] || !hpurity || !heff[dijet][isel]) {
-        std::cerr << "Missing histogram for dijet" << dijet << " " << qa_label(isel) << std::endl;
-        return;
+        if (!hraw[ir][dijet][isel] || !hpurity || !heff[ir][dijet][isel]) {
+          std::cerr << "Missing histogram for dijet" << dijet << " " << qa_label(isel)
+                    << " " << rs << std::endl;
+          return;
+        }
+
+        hpuritycorr[ir][dijet][isel] = static_cast<TH1D*>(
+            hraw[ir][dijet][isel]->Clone(Form("hpuritycorr_dijet%d_%s_%s", dijet, qa_label(isel), rs)));
+        hpuritycorr[ir][dijet][isel]->SetDirectory(nullptr);
+        multiply_reco_hist_by_purity(hpuritycorr[ir][dijet][isel], hpurity);
+        delete hpurity;
       }
-
-      hpuritycorr[dijet][isel] = static_cast<TH1D*>(hraw[dijet][isel]->Clone(Form("hpuritycorr_dijet%d_%s", dijet, qa_label(isel))));
-      hpuritycorr[dijet][isel]->SetDirectory(nullptr);
-      multiply_reco_hist_by_purity(hpuritycorr[dijet][isel], hpurity);
-      delete hpurity;
     }
 
     funfold->Close();
@@ -219,20 +236,32 @@ void make_dijet_data_qa()
   }
 
   TFile* fout = TFile::Open("dijet_data_qa.root", "RECREATE");
-  for (int dijet = 0; dijet < 2; ++dijet) {
-    for (int isel = 0; isel < kNQaSelections; ++isel) {
-      hraw[dijet][isel]->Write();
-      hpuritycorr[dijet][isel]->Write();
-      heff[dijet][isel]->Write();
+  for (int ir = 0; ir < kNR_qa; ++ir) {
+    for (int dijet = 0; dijet < 2; ++dijet) {
+      for (int isel = 0; isel < kNQaSelections; ++isel) {
+        hraw[ir][dijet][isel]->Write();
+        hpuritycorr[ir][dijet][isel]->Write();
+        heff[ir][dijet][isel]->Write();
+      }
     }
   }
   fout->Close();
 
-  for (int isel = 0; isel < kNQaSelections; ++isel) {
-    draw_compare_pdf(Form("c_dijet_data_compare_raw_%d.pdf", isel), "Raw data", hraw[0][isel], hraw[1][isel], true, "Counts", isel);
-    draw_compare_pdf(Form("c_dijet_data_compare_purity_%d.pdf", isel),"Raw x purity", hpuritycorr[0][isel], hpuritycorr[1][isel], true, "Counts", isel);
-    draw_compare_pdf(Form("c_dijet_efficiency_compare_%d.pdf", isel),"Efficiency", heff[0][isel], heff[1][isel], false, "Efficiency", isel);
+  for (int ir = 0; ir < kNR_qa; ++ir) {
+    const char* rs = kJetRSuffix_qa[ir];
+    const char* rl = kJetRLabel_qa[ir];
+    for (int isel = 0; isel < kNQaSelections; ++isel) {
+      draw_compare_pdf(Form("c_dijet_data_compare_raw_%d_%s.pdf", isel, rs),
+                       "Raw data",
+                       hraw[ir][0][isel], hraw[ir][1][isel], true, "Counts", isel, rl);
+      draw_compare_pdf(Form("c_dijet_data_compare_purity_%d_%s.pdf", isel, rs),
+                       "Raw x purity",
+                       hpuritycorr[ir][0][isel], hpuritycorr[ir][1][isel], true, "Counts", isel, rl);
+      draw_compare_pdf(Form("c_dijet_efficiency_compare_%d_%s.pdf", isel, rs),
+                       "Efficiency",
+                       heff[ir][0][isel], heff[ir][1][isel], false, "Efficiency", isel, rl);
+    }
   }
 
-  std::cout << "Wrote dijet_data_qa.root and per-selection QA PDFs" << std::endl;
+  std::cout << "Wrote dijet_data_qa.root and per-R/per-selection QA PDFs" << std::endl;
 }

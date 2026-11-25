@@ -129,7 +129,7 @@ void qa_ptrecoweight_comparison(bool applyDijetCut = true)
     drawText(dijettext,                        tx, ty0 - 3*tdy, kBlack, 16);
     drawText("After prior reweighting",        tx, ty0 - 4*tdy, kBlack, 16);
 
-    // ── bottom pad — Data / MC ──
+    // bottom pad — Data / MC
     p_bot->cd();
     TH1D* ratio1 = (TH1D*)h_data_rb->Clone("ratio1_reco"); ratio1->SetDirectory(nullptr);
     TH1D* ratio0 = (TH1D*)h_data_rb->Clone("ratio0_reco"); ratio0->SetDirectory(nullptr);
@@ -172,7 +172,7 @@ void qa_ptrecoweight_comparison(bool applyDijetCut = true)
     p_bot->SetTicks(1, 1);
     p_top->Draw(); p_bot->Draw();
 
-    // ── top pad ──
+    // top pad
     p_top->cd();
     p_top->SetLogy();
 
@@ -200,7 +200,7 @@ void qa_ptrecoweight_comparison(bool applyDijetCut = true)
     drawText(dijettext,                        tx, ty0 - 3*tdy, kBlack, 15);
     drawText("After prior reweighting",        tx, ty0 - 4*tdy, kBlack, 14);
 
-    // ── bottom pad — w/o / w/ ratio ──
+    // bottom pad — w/o / w/ ratio
     p_bot->cd();
     TH1D* tratio = (TH1D*)h_truth0->Clone("tratio"); tratio->SetDirectory(nullptr);
     tratio->Divide(h_truth1);

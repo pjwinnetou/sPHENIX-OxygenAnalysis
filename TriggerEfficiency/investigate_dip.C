@@ -17,22 +17,6 @@
 #include "../Headers/basicplotutils.h"
 #include "../Headers/analysiscuts.h"
 
-// Diagnostic histograms to investigate the dip in (Jet12 Live) / MB ratio.
-// Same selection as make_trigger_eff_hists.C, but instead of one global pT
-// spectrum we slice in pT and fill:
-//   - 2D eta-phi maps (one per pT slice, for MB and Live)
-//   - 1D eta projections per pT slice
-//   - 1D phi projections per pT slice
-//   - emfrac distributions per pT slice
-//   - t_corr distributions per pT slice
-//   - global p_{T}^{raw} vs in-situ corrected p_{T}^{calib.} scatter
-// Plus a Jet-energy 16-19 GeV focal window with 1D eta, phi, and RunNumber
-// histograms (MB and Live) used for miss-counts / Live-MB ratio diagnostics.
-// All histograms use the LEADING subjet of each event (max jet_sub_e among
-// subjets passing |eta|<0.7 and the emfrac-corrected timing cut), same
-// convention as Corrections/dombdeff.cc and make_trigger_eff_hists.C's _lead
-// variant. dijet0 (inclusive event selection) only.
-
 using namespace std;
 
 namespace {
@@ -49,7 +33,6 @@ constexpr const char* kTimingShiftFitName = "f_timing_shift_dijet1";
 
 constexpr int kMaxJetBranch = 10000;
 
-// pT slices around the dip (calibrated subtracted p_{T}^{calib.}).
 constexpr int kNSlice = 5;
 const double kSliceEdges[kNSlice + 1] = {10, 15, 18, 22, 26, 32};
 const char* const kSliceTag[kNSlice]  = {"pt10_15", "pt15_18", "pt18_22", "pt22_26", "pt26_32"};
@@ -66,13 +49,11 @@ int find_slice(double pt)
     return -1;
 }
 
-// Run-number axis (matches the nominal MakeBasicHistsJets binning).
 constexpr int    kRunNBins = 401;
 constexpr double kRunLow   = 82349.5;
 constexpr double kRunHigh  = 82750.5;
 
 struct HistSet {
-    // Per-slice 2D and 1D, separately for MB (denom) and Live (numer).
     TH2D* h2_etaphi_mb[kNSlice]    = {nullptr};
     TH2D* h2_etaphi_live[kNSlice]  = {nullptr};
     TH1D* h_eta_mb[kNSlice]        = {nullptr};
@@ -98,15 +79,12 @@ struct HistSet {
     TH2D* h2_run_vs_ptjes_mb   = nullptr;
     TH2D* h2_run_vs_ptjes_live = nullptr;
 
-    // Focal-window (16 <= Jet energy < 19 GeV) 1D distributions of the leading
-    // subjet, MB and Live, vs eta / phi / RunNumber.
     TH1D* h_eta_mb_e16_19   = nullptr;
     TH1D* h_eta_live_e16_19 = nullptr;
     TH1D* h_phi_mb_e16_19   = nullptr;
     TH1D* h_phi_live_e16_19 = nullptr;
     TH1D* h_run_mb_e16_19   = nullptr;
     TH1D* h_run_live_e16_19 = nullptr;
-    // Focal-window 2D eta-phi maps (for missing / ratio dropout pattern).
     TH2D* h2_etaphi_mb_e16_19   = nullptr;
     TH2D* h2_etaphi_live_e16_19 = nullptr;
 };
@@ -196,9 +174,6 @@ bool run_thread(const std::string& infile, const std::string& thread_outfile,
         t->SetBranchStatus(b, 1);
     }
 
-    // Prefetch baskets of the active branches — eliminates the random-seek
-    // pattern that otherwise dominates wall time when many fork threads read
-    // the same TTree from GPFS.
     t->SetCacheSize(100 * 1024 * 1024);  // 100 MB per thread
     t->AddBranchToCache("*", true);
     t->StopCacheLearningPhase();
@@ -247,14 +222,10 @@ bool run_thread(const std::string& infile, const std::string& thread_outfile,
         if (!PassAnalysisEventCut(vz, mbd_nhits_south, mbd_nhits_north, mbd_charge_sum)) continue;
 
         const bool live18 = LiveTriggerBit[kLiveBitJet];
-        const float mbd_mean_time_safe = std::isfinite(mbd_mean_time) ? mbd_mean_time : -999.f;
+        const float mbd_mean_time_safe = std::isfinite(mbd_mean_time) ? mbd_mean_time : -999.;
 
-        // Identify the ABSOLUTE leading (max jet_sub_e over all subjets with
-        // valid energy, no eta/timing pre-filter), then check eta + timing on
-        // that single candidate. Events whose absolute leading fails are
-        // dropped from this diagnostic.
         int   lead_idx_abs  = -1;
-        float lead_maxe_abs = -1.0f;
+        float lead_maxe_abs = -1.0;
         for (int j = 0; j < nJetsSub; ++j) {
             if (jet_sub_e[j] < 0) continue;
             if (jet_sub_e[j] > lead_maxe_abs) {
@@ -291,7 +262,6 @@ bool run_thread(const std::string& infile, const std::string& thread_outfile,
             hs.h2_run_vs_ptjes_live       ->Fill(RunNumber, pt_jes);
         }
 
-        // Focal Jet-energy window: 16 <= E < 19 GeV (leading subjet only).
         if (e_sub >= kEnergyLo && e_sub < kEnergyHi) {
             hs.h_eta_mb_e16_19      ->Fill(eta_j);
             hs.h_phi_mb_e16_19      ->Fill(phi_j);

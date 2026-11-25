@@ -1,11 +1,3 @@
-// bintest — Phase A: re-derive the Bayesian-unfold prior from a baseline
-// unfolding done with the reco range truncated at 60 GeV.
-//
-// Mirrors the nominal chain (makeunfolding_baseline → create_unfold_baseline_hists
-// → draw_unfold_baseline) but on the truncated reco binning. Output:
-//   baseline_prior_weights_bintest_dijet0_ptrecoweight0.root
-// Plot of bintest vs nominal prior weights:
-//   bintest_priors_vs_nominal.pdf
 
 #include <algorithm>
 #include <cmath>
@@ -172,13 +164,6 @@ void redo_prior_bintest()
     h_pw->Write();
     h_prior_bintest[isel] = h_pw;
 
-    // Fit choice for bintest:
-    //   - all/cent0/cent1/cent2: sigmoid (same as nominal — chi2/ndf ~ 1)
-    //   - cent3: pol4. The cent3 data shape is plateau→dip→slight-recovery,
-    //     which sigmoid (monotone) flattens at the dip and poly2_gaus pushes
-    //     its Gaussian to the boundary. pol4 captures the U-shape cleanly
-    //     (chi2/ndf=1.4) without unphysical extrapolation inside the fit
-    //     range [10, 80].
     const bool use_sigmoid = (isel >= 0 && isel <= 3);
     const bool use_pol4 = (isel == 4);
     const char* fname = use_sigmoid ? "sigmoid" : "pol4";
@@ -226,7 +211,6 @@ void redo_prior_bintest()
     }
   }
 
-  // Make a comparison plot — one pad per centrality selection
   TCanvas* c = new TCanvas("c_priors", "bintest vs nominal prior weights", 1500, 900);
   c->Divide(3, 2);
   for (int isel = 0; isel < nSelections; ++isel) {
@@ -263,8 +247,6 @@ void redo_prior_bintest()
   }
   c->SaveAs("bintest_priors_vs_nominal.pdf");
 
-  // Print numerical comparison of the FIT values at truth bin centers in the
-  // truth range we actually quote: [19,24]..[60,70] (bins 3..9).
   std::cout << "\n=== Prior-weight fit values at truth bin centers ===\n";
   std::cout << "  centrality | truth-bin     nominal     bintest    bintest/nominal\n";
   TH1D* ref = new TH1D("ref_truth_bins", "", n_ptbinjet_truth, ptbinjet_truth);

@@ -101,9 +101,6 @@ namespace
     TH1D* h_fake = static_cast<TH1D*>(h_reco_total->Clone(fake_name));
     h_fake->SetDirectory(nullptr);
     h_fake->Add(h_reco_matched, -1.0);
-    // response.Hfakes()->Reset();
-    // response.Hfakes()->Add(h_fake);
-    // response.ClearCache();
     delete h_fake;
   }
 }
@@ -563,7 +560,6 @@ void makeunfolding(const bool apply_reco_pt_reweight = false, const bool applyDi
 
       if (!PassAnalysisEventCut(vz,mbd_nhits_south,mbd_nhits_north,mbd_charge_sum)) continue;
 
-      // Calo-ET truth-smear weight is weight #1; vz + MBD ratios follow.
       const double w_calo = GetTruthSumETSmearWeight(static_cast<double>(totaltruth_et));
       const double w_event = weight * w_calo
                              * get_hist_weight(h_vz_ratio, vz)

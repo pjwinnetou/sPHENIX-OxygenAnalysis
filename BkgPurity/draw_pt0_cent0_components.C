@@ -10,21 +10,23 @@
 
 #include "../Headers/analysiscuts.h"
 #include "../Headers/basicplotutils.h"
+#include "../Headers/jettreesetup.h"
 #include "/sphenix/user/jpark4/Utility/commonUtility.h"
 #include "/sphenix/user/jpark4/Utility/Style_jaebeom.h"
 
 namespace {
 const char* kCentLabels[4] = {"0-20%", "20-40%", "40-60%", "60-80%"};
 
-void draw_one(TFile* fin, TFile* fratio, int ipt, int ic,
+void draw_one(TFile* fin, TFile* fratio, int ipt, int ic, int r,
               const std::string& out_dir, const std::string& emfrac_tag)
 {
-  const std::string suf = Form("pt%d_cent%d", ipt, ic);
+  const char* rs = kJetRSuffix[r];
+  const std::string suf = Form("pt%d_cent%d_%s", ipt, ic, rs);
 
   TH1D* h_nodijet   = static_cast<TH1D*>(fin->Get(Form("h_nodijet_%s",   suf.c_str())));
   TH1D* h_dijet     = static_cast<TH1D*>(fin->Get(Form("h_dijet_%s",     suf.c_str())));
   TH1D* h_diff_corr = static_cast<TH1D*>(fin->Get(Form("h_diff_corr_%s", suf.c_str())));
-  TH1D* h_ratio     = static_cast<TH1D*>(fratio->Get(Form("h_efficiency_reco_ratio_cent%d", ic)));
+  TH1D* h_ratio     = static_cast<TH1D*>(fratio->Get(Form("h_efficiency_reco_ratio_cent%d_%s", ic, rs)));
 
   if (!h_nodijet || !h_dijet || !h_diff_corr || !h_ratio) {
     std::cerr << "[skip] missing hist for " << suf << "\n";
@@ -111,6 +113,7 @@ void draw_one(TFile* fin, TFile* fratio, int ipt, int ic,
   drawText("O+O #sqrt{s_{NN}} = 200 GeV", xpos, ypos-ydiff, 1, 21);
   drawText(Form("p_{T} : %.0f-%.0f GeV", pt_lo, pt_hi), xpos, ypos-ydiff*2, 1, 16);
   drawText(kCentLabels[ic], xpos, ypos-ydiff*3, 1, 16);
+  drawText(Form("R = %.1f", kJetR[r]), xpos, ypos-ydiff*4, 1, 16);
   drawText(Form("|t_{corr}| < %.0f ns: scaled dijet / nodijet = %.3f", kSubJetMbdTimeCut, purity_win),0.14,0.85,1,15);
   c_overlay->SaveAs(Form("%s/c_%s_components%s.pdf", out_dir.c_str(), suf.c_str(), emfrac_tag.c_str()));
 
@@ -177,9 +180,11 @@ void draw_pt0_cent0_components(bool applyEmcalFracCut = false)
   }
 
   const int nptbins = n_ptbinjet_jettrig_calib;
-  for (int ipt = 0; ipt < nptbins; ++ipt) {
-    for (int ic = 0; ic < nCentBins; ++ic) {
-      draw_one(fin, fratio, ipt, ic, out_dir, emfrac_tag);
+  for (int r = 0; r < kNR; ++r) {
+    for (int ipt = 0; ipt < nptbins; ++ipt) {
+      for (int ic = 0; ic < nCentBins; ++ic) {
+        draw_one(fin, fratio, ipt, ic, r, out_dir, emfrac_tag);
+      }
     }
   }
 

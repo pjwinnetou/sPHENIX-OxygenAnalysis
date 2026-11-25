@@ -1,13 +1,3 @@
-// run_macro_UEstudy.cc
-// Underlying-event study under anti-kT R=0.4 jets in Angantyr O+O (or LHC) MB events.
-// For each jet in |eta|<0.7 (NO high-pT cut) we record four UE estimates per centrality:
-//   1) rho*A_jet  (area method; rho from kT R=0.4 + JetMedianBackgroundEstimator)
-//   2) Perpendicular cone (two cones at same eta, phi +/- pi/2, R=0.4; average pT sum)
-//   3) ICS (IterativeConstituentSubtractor; UE = pT_raw - pT_ICS for matched jet)
-// Plus one per-event method:
-//   4) Random cone (R=0.4, mid-rapidity), vetoed if within 2R of a jet with pT > 10 GeV
-//
-// Histograms are saved per centrality so per-method control plots can be made offline.
 
 #include "Pythia8/Pythia.h"
 #include "Pythia8/HeavyIons.h"
@@ -58,15 +48,13 @@ int main(int argc, char* argv[])
   else if (acctype == "LHC")  { collisionenergy = "5360."; etalow = 3.20; etahigh = 4.90; }
   else { std::cerr << "Bad acctype (use RHIC or LHC)\n"; return 1; }
 
-  // ---- Jet / UE knobs ----
   const double jetR              = 0.4;
   const double jetEtaMax         = 0.7;     // signal-jet acceptance |eta|<0.7
-  const double jetPtMinIncl      = 0.5;     // very low cut: accept UE-dominated jets too
+  const double jetPtMinIncl      = 0.5;
   const double randVetoPtMin     = 10.0;    // veto random cones if near a real jet
   const double randVetoDR        = 2 * jetR;
   const int    nRandConePerEv    = 5;
 
-  // ICS settings: ΔR_max sequence and α per iteration (Berta defaults for anti-kt R=0.4)
   const std::vector<double> ics_maxDist = {0.2, 0.1};
   const std::vector<double> ics_alpha   = {1.0, 1.0};
 
@@ -74,7 +62,6 @@ int main(int argc, char* argv[])
   const double ghostMaxEta = 4.0;
   const double ghostArea   = 0.005;
 
-  // ---- Centrality machinery (same as run_macro.cc) ----
   const int nCent = 5;
   const int centbin[nCent + 1] = {0, 20, 40, 60, 80, 100};
   const int    nCentBins = 100;
@@ -99,7 +86,6 @@ int main(int argc, char* argv[])
   TFile* wf = new TFile(Form("%s/out_job%d.root", outdir.c_str(), jobIndex), "RECREATE");
   if (!wf || wf->IsZombie()) { std::cerr << "ERROR: cannot open output file\n"; return 1; }
 
-  // ---- Histograms (per centrality) ----
   TH1D* h_rho[nCent];
   TH1D* h_rhoSig[nCent];
   TH2D* h2_rho_vs_ncoll[nCent];
@@ -154,7 +140,6 @@ int main(int argc, char* argv[])
   h_ncollall->Sumw2();
   double countMB[nCent] = {0};
 
-  // ---- Pythia / Angantyr setup (same as run_macro_MB.cc) ----
   Pythia pythia;
   pythia.readString("Beams:idA = 1000080160");
   pythia.readString("Beams:idB = 1000080160");
@@ -178,16 +163,11 @@ int main(int argc, char* argv[])
 
   TRandom3 rnd(jobIndex + 1000);
 
-  // ---- FastJet definitions ----
   fj::JetDefinition jet_def   (fj::antikt_algorithm, jetR);
   fj::JetDefinition jet_def_kt(fj::kt_algorithm,     jetR);
   fj::GhostedAreaSpec ghost_spec(ghostMaxEta, 1, ghostArea);
   fj::AreaDefinition  area_def (fj::active_area_explicit_ghosts, ghost_spec);
 
-  // ρ acceptance kept STRICTLY at the jet acceptance |η|<0.7. Median is computed
-  // manually below: pre-filter kT jets to |η|<0.7, sort by pT/A, drop 2 hardest,
-  // then take the median of pT/A over the survivors. ICS uses the same ρ via
-  // set_scalar_background_density() per event.
   const double rhoEtaMax = jetEtaMax;
 
   fjc::IterativeConstituentSubtractor ics;
@@ -200,7 +180,6 @@ int main(int argc, char* argv[])
   ics.set_ghost_removal(true);
   ics.initialize();
 
-  // ---- Event loop ----
   const Long64_t kProgressEvery = 500;
   for (Long64_t iEvent = 0; iEvent < nEvent; ++iEvent) {
     if (iEvent > 0 && iEvent % kProgressEvery == 0)
@@ -259,7 +238,6 @@ int main(int argc, char* argv[])
     fj::ClusterSequenceArea cs(particles, jet_def, area_def);
     auto signal_jets = fj::sorted_by_pt(cs.inclusive_jets(jetPtMinIncl));
 
-    // ---- Event ρ: manual median over kT jets in |η|<rhoEtaMax, top 2 dropped ----
     fj::ClusterSequenceArea cs_kt(particles, jet_def_kt, area_def);
     auto kt_jets = cs_kt.inclusive_jets(0.0);
     std::vector<double> pT_over_A; pT_over_A.reserve(kt_jets.size());
@@ -358,7 +336,6 @@ int main(int argc, char* argv[])
     }
   }
 
-  // ---- Write ----
   wf->cd();
   TH1D* hcountmb = new TH1D("hcountmb", ";cent;sumW", nCent, 0, nCent);
   for (int ic = 0; ic < nCent; ++ic) hcountmb->SetBinContent(ic + 1, countMB[ic]);

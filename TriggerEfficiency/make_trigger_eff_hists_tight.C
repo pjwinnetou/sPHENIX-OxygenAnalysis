@@ -17,22 +17,6 @@
 #include "../Headers/basicplotutils.h"
 #include "../Headers/analysiscuts.h"
 
-// Tight-selection example of the trigger-efficiency histograms.
-//
-// Three knobs are tightened simultaneously relative to make_trigger_eff_hists.C
-// / make_trigger_eff_hists_xj03.C:
-//
-//   * xJ uses calibrated, JES-corrected pT (NOT energy):
-//         lead & sublead are the two highest-pT subjets after the JES
-//         correction, and xJ = pT_sub / pT_lead > 0.3.
-//   * Δφ > 7π/8 (i.e. nearly back-to-back).
-//   * |t_corr| < 1 ns on BOTH the leading and subleading jets (vs ±2 ns and
-//     leading-only in the standard scripts). The tight 1-ns cut is also used
-//     on the leading jet for the dijet0 (inclusive) fill, so the two rows of
-//     plots share the same timing window.
-//
-// Same three live-bit numerators as the xj03 variant: 16, 17, 18.
-
 using namespace std;
 
 namespace {
@@ -49,11 +33,11 @@ constexpr const char* kTimingShiftFitName = "f_timing_shift_dijet1";
 constexpr int kMaxJetBranch = 10000;
 
 // Tight values.
-constexpr float kXjCutTight        = 0.3f;
-constexpr float kDPhiCutTight      = 7.0f * static_cast<float>(M_PI) / 8.0f;
-constexpr float kTimingCutTightNs  = 1.0f;
-constexpr float kJetEtaCutLead     = 0.7f;
-constexpr float kJetEtaCutLead06   = 0.6f;
+constexpr float kXjCutTight        = 0.3;
+constexpr float kDPhiCutTight      = 7.0 * static_cast<float>(M_PI) / 8.0;
+constexpr float kTimingCutTightNs  = 1.0;
+constexpr float kJetEtaCutLead     = 0.7;
+constexpr float kJetEtaCutLead06   = 0.6;
 
 constexpr int kNDijet = 2;
 const char* const kDijetTag[kNDijet] = {"dijet0", "dijet1"};
@@ -221,9 +205,8 @@ bool run_thread(const std::string& infile, const std::string& thread_outfile,
         for (int b = 0; b < kNBit; ++b) live_pass[b] = LiveTriggerBit[kLiveBits[b]];
         const bool dip_event = is_dip_run(RunNumber);
         const int  max_excl  = dip_event ? 1 : kNExcl;
-        const float mbd_mean_time_safe = std::isfinite(mbd_mean_time) ? mbd_mean_time : -999.f;
+        const float mbd_mean_time_safe = std::isfinite(mbd_mean_time) ? mbd_mean_time : -999.;
 
-        // Per-jet tight timing flag (corrected timing within ±1 ns).
         auto tcorr_ok_tight = [&](int j) -> bool {
             if (j < 0) return false;
             const double tabs  = jet_sub_meantime[j] - mbd_mean_time_safe;
@@ -231,8 +214,6 @@ bool run_thread(const std::string& infile, const std::string& thread_outfile,
             return !TMath::IsNaN(tcorr) && std::abs(tcorr) < kTimingCutTightNs;
         };
 
-        // Find the two highest-pT (JES-corrected) subjets — these are used
-        // both for the tight dijet event filter and for the leading-jet fill.
         int   lead_idx_pt  = -1, sub_idx_pt = -1;
         double lead_pt_max = -1.0, sub_pt_max = -1.0;
         for (int j = 0; j < nJetsSub; ++j) {
@@ -246,7 +227,6 @@ bool run_thread(const std::string& infile, const std::string& thread_outfile,
             }
         }
 
-        // Leading-jet pre-filter: |eta|<0.7 (or 0.6) AND tight timing.
         int lead_idx   = -1;
         int lead_idx06 = -1;
         if (lead_idx_pt >= 0) {
@@ -256,12 +236,6 @@ bool run_thread(const std::string& infile, const std::string& thread_outfile,
             if (timing_ok && std::abs(jet_sub_eta[ja]) < kJetEtaCutLead06) lead_idx06 = ja;
         }
 
-        // Tight dijet event filter:
-        //   * lead & sublead by pT exist
-        //   * both have |eta|<0.7
-        //   * both pass |t_corr|<1 ns
-        //   * Δφ > 7π/8
-        //   * pT_sub / pT_lead > 0.3
         bool is_dijet_tight = false;
         if (lead_idx_pt >= 0 && sub_idx_pt >= 0 && lead_pt_max > 0) {
             if (std::abs(jet_sub_eta[lead_idx_pt]) < kJetEtaCutLead &&

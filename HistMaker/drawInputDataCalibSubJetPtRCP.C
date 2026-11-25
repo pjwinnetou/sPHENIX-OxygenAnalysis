@@ -1,8 +1,3 @@
-// Reco-level RCP overlay drawer for InputDataReco jet pT histograms.
-// Produces two PDFs per (isMB, applyDijetCut):
-//   - c_sub_jet_pt_cent_overlay_isMB{X}_dijet{Y}_raw_rcp.pdf
-//   - c_sub_jet_pt_cent_overlay_isMB{X}_dijet{Y}_preunfold_rcp.pdf
-// RCP(i) = (Ncoll[ref]/Ncoll[i]) * h_cent_i / h_cent_ref, ref = 60-80% (cent 3).
 #include "TROOT.h"
 #include "TFile.h"
 #include "TStyle.h"
@@ -129,13 +124,11 @@ void drawInputDataCalibSubJetPtRCP(bool isMB = false, bool applyDijetCut = false
     return;
   }
 
-  // --- Read raw spectra per centrality ---
   TH1D* hCent_raw[nCentBins];
   for(int ic=0; ic<nCentBins; ++ic){
     hCent_raw[ic] = (TH1D*)f->Get(Form("h_sub_jet_pt_calib_cent_%d_raw", ic));
   }
 
-  // --- Read pre-unfolding spectra per centrality ---
   const bool has_bkgpurity = (!applyDijetCut && !isMB);
   const std::string preunfold_label = has_bkgpurity
       ? "Pre-unfolding RCP (MBDeff #times timingeff #times bkgpurity)"
@@ -145,7 +138,6 @@ void drawInputDataCalibSubJetPtRCP(bool isMB = false, bool applyDijetCut = false
     hCent_pre[ic] = (TH1D*)f->Get(Form("h_sub_jet_pt_calib_cent_%d", ic));
   }
 
-  // --- Build RCP(i) = (Ncoll[ref]/Ncoll[i]) * h_i / h_ref ---
   TH1D* hRCP_raw[nCentBins] = {nullptr};
   TH1D* hRCP_pre[nCentBins] = {nullptr};
   for(int ic=0; ic<kRefCent; ++ic){
@@ -153,7 +145,6 @@ void drawInputDataCalibSubJetPtRCP(bool isMB = false, bool applyDijetCut = false
     hRCP_pre[ic] = MakeRCP(hCent_pre[ic], hCent_pre[kRefCent], ic, "pre");
   }
 
-  // --- Shared y-range: 0 to max across both variants (with 30% headroom) ---
   const double maxR = std::max(GlobalMaxInRange(hRCP_raw),
                                GlobalMaxInRange(hRCP_pre));
   const double yMin = 0.0;

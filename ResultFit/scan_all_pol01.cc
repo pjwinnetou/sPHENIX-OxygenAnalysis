@@ -1,13 +1,3 @@
-// scan_all_pol01.cc
-//
-// Runs pol0 and pol1 fits on all 5 RAA + 5 RCP observables, with both
-// methods (NP profile-likelihood, 1/2*(Cov+ + Cov-) symmetric covariance
-// with D'Agostini iteration).
-//
-// For each observable and each method, reports:
-//   chi2_pol0/ndf,  chi2_pol1/ndf,  Delta_chi2,  significance = sqrt(Delta_chi2)
-//
-// The significance is the Wilks 1-dof n-sigma in favor of pol1 over pol0.
 
 #include <cmath>
 #include <fstream>
@@ -67,10 +57,9 @@ namespace
     double sb;
     double chi2;
     int    ndf;
-    std::vector<double> theta;  // NP nuisance pulls (size = n_sources); empty for Cov fit
+    std::vector<double> theta;
   };
 
-  // ---------- NP profile-likelihood fit ----------
   FitOut np_fit(int npar_model,
                 const std::vector<int>& ibins,
                 TH1D* h_data,
@@ -146,7 +135,6 @@ namespace
     return o;
   }
 
-  // ---------- 1/2*(Cov+ + Cov-) D'Agostini fit ----------
   FitOut cov_fit(int npar_model,
                  const std::vector<double>& pt,
                  const std::vector<double>& y,
@@ -243,10 +231,6 @@ namespace
     return r;
   }
 
-  // Unified draw: pol0 and pol1 are drawn as their BARE model curves (flat / linear).
-  // Data points get a sys uncertainty band (source quadrature, asymmetric) so the
-  // viewer can see whether the line is consistent with the data within total error.
-  // The chi2/Delta-chi2 quoted are from the proper correlated fit (NP or Cov).
   void draw_fit(const Observable& ob,
                 TH1D* h_data,
                 const std::vector<int>& ibins,

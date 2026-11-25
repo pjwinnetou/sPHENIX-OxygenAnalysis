@@ -1,19 +1,3 @@
-// quantify_correlations.cc
-//
-// Diagnose how much num/den correlation is realized for each systematic source.
-// Per pT bin, per centrality, per source:
-//   delta_num    : relative shift of numerator (OO at cent_num)
-//   delta_den    : relative shift of denominator (pp for RAA; OO at cent_den for RCP)
-//   delta_coh    : (1 + delta_num)/(1 + delta_den) - 1  (the coherent residual)
-//   delta_uncorr : sqrt(delta_num^2 + delta_den^2)      (uncorrelated assumption)
-//   delta_corr   : | |delta_num| - |delta_den| |        (fully-correlated lower bound)
-//   eta_cancel   : 1 - |delta_coh| / delta_uncorr       (cancellation efficiency)
-//
-// Outputs:
-//   correlation_quantification_dijet<N>_ptrecoweight0.root
-//   plots/correlations/dijet<N>/band_<obs>_<src>.pdf
-//   plots/correlations/dijet<N>/eta_<obs>.pdf
-//   correlation_summary_dijet<N>.txt
 
 #include <algorithm>
 #include <cmath>
@@ -210,7 +194,6 @@ void quantify_correlations(bool applyDijetCut = false)
           dden_up   = get_pp_unc(f_pp[is], src.name, "up");
           dden_down = get_pp_unc(f_pp[is], src.name, "down");
         }
-        // OO-only source for RAA: dden stays nullptr -> treated as zero
       } else {
         dden_up   = get_oo_unc(f_oo[is], src.name, "up",   obs.oo_den_sel);
         dden_down = get_oo_unc(f_oo[is], src.name, "down", obs.oo_den_sel);
@@ -305,7 +288,6 @@ void quantify_correlations(bool applyDijetCut = false)
     }
   }
 
-  // Plot 2: eta vs pT, all sources overlaid, one canvas per observable
   for (size_t io = 0; io < observables.size(); ++io) {
     const ObsEntry& obs = observables[io];
 

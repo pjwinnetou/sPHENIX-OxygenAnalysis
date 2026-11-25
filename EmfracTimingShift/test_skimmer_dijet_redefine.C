@@ -1,12 +1,3 @@
-// A/B test: compare upstream isdijet (decided on full subtracted-jet container
-// in CaloAna.cc, including jets that never reach the tree) vs a "redefine"
-// strictly from on-tape jets (jet_sub_*) using the same xj>0.2, dphi>3π/4 rule
-// upstream uses.
-//
-// Rank by E (upstream uses jet->get_e() in CaloAna.cc:679-687).
-//
-// Run with:
-//   root -l -b -q 'test_skimmer_dijet_redefine.C'
 #include "TFile.h"
 #include "TTree.h"
 
@@ -52,9 +43,8 @@ void test_skimmer_dijet_redefine()
     t->GetEntry(ie);
     ++n_total;
 
-    // Redefine isdijet on the on-tape jets only (rank by E, same as upstream).
     int lead = -1, sub = -1;
-    float e_lead = -1.f, e_sub = -1.f;
+    float e_lead = -1., e_sub = -1.;
     for (int j = 0; j < nJetsSub; ++j) {
       const float ej = jet_sub_e[j];
       if (ej <= 0) continue;
@@ -69,9 +59,9 @@ void test_skimmer_dijet_redefine()
     bool isdijet_new = false;
     if (lead >= 0 && sub >= 0) {
       float dphi = std::abs(jet_sub_phi[lead] - jet_sub_phi[sub]);
-      if (dphi > M_PI) dphi = 2.f*M_PI - dphi;
+      if (dphi > M_PI) dphi = 2.*M_PI - dphi;
       const float xj = e_sub / e_lead;
-      if (dphi > 3.f*M_PI/4.f && xj > 0.2f) isdijet_new = true;
+      if (dphi > 3.*M_PI/4. && xj > 0.2) isdijet_new = true;
     }
 
     if (isdijet)     ++n_orig;

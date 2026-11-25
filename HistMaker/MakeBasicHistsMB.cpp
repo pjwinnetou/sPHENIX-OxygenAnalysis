@@ -2,7 +2,6 @@
 #include <iostream>
 #include <vector>
 
-// Scale factors to test for MC total calo ET and MBD charge sum calibration
 static const std::vector<double> calo_scale_factors = {
     1.00, 1.02, 1.04, 1.06, 1.08, 1.10, 1.12, 1.14, 1.16, 1.18,
     1.20, 1.22, 1.24, 1.26, 1.28, 1.30, 1.35, 1.40, 1.45, 1.50,
@@ -26,9 +25,9 @@ static const std::vector<double> mbd_scale_factors = {
 #include "TSystem.h"
 #include "TTree.h"
 
+#include "../Headers/mbtreesetup.h"
 #include "../Headers/analysiscuts.h"
 #include "../Headers/basicplotutils.h"
-#include "../Headers/mbtreesetup.h"
 
 using namespace std;
 
@@ -56,9 +55,9 @@ std::vector<CentralityChargeBin> LoadCentralityChargeBins()
         return bins;
     }
 
-    Float_t bin = 0.f;
-    Float_t cent_low = 0.f;
-    Float_t cent_high = 0.f;
+    Float_t bin = 0.;
+    Float_t cent_low = 0.;
+    Float_t cent_high = 0.;
     tn->SetBranchAddress("bin", &bin);
     tn->SetBranchAddress("cent_low", &cent_low);
     tn->SetBranchAddress("cent_high", &cent_high);
@@ -66,7 +65,7 @@ std::vector<CentralityChargeBin> LoadCentralityChargeBins()
     const Long64_t nentries = tn->GetEntries();
     for (Long64_t i = 0; i < nentries; ++i) {
         tn->GetEntry(i);
-        if (cent_low == 0.f && cent_high == 0.f) continue;
+        if (cent_low == 0. && cent_high == 0.) continue;
         if (cent_high <= cent_low) continue;
         const int cent_bin = static_cast<int>(bin) - 1;
         if (cent_bin < 0) continue;
@@ -97,11 +96,9 @@ static TChain* make_mb_input_chain(bool isMC)
 {
     TChain *t = new TChain("towerntup");
     if (isMC) {
-        t->Add("../TTrees/MC/outtree_MB_merged.root");
+        t->Add("/sphenix/tg/tg01/jets/jpark4/Run25OO/TTrees/MC/merged/outtree_MBOnly_MB_merged.root");
     } else {
-        t->Add("../TTrees/Out_Pro001_pcdb001_MBonly_VtxCut150_merged_part1.root");
-        t->Add("../TTrees/Out_Pro001_pcdb001_MBonly_VtxCut150_merged_part2.root");
-        t->Add("../TTrees/Out_Pro001_pcdb001_MBonly_VtxCut150_merged_part3.root");
+        t->Add("/sphenix/tg/tg01/jets/jpark4/Run25OO/TTrees/DATA/merged/outtree_MBOnly_merged_part*.root");
     }
     return t;
 }
@@ -116,7 +113,6 @@ static void MakeBasicHistsMB_thread(bool isMC, Long64_t start, Long64_t end, int
     mbtreesetup(t);
     const std::vector<CentralityChargeBin> centrality_charge_bins = LoadCentralityChargeBins();
 
-    // Disable all branches, then enable only what this macro uses
     t->SetBranchStatus("*", 0);
     for (const char *br : {"vz", "mbd_nhits_south", "mbd_nhits_north",
                            "mbd_charge_south", "mbd_charge_north",
@@ -129,10 +125,6 @@ static void MakeBasicHistsMB_thread(bool isMC, Long64_t start, Long64_t end, int
         for (const char *br : {"truth_vz", "bimp", "ncoll", "npart"})
             t->SetBranchStatus(br, 1);
     }
-
-    // No weights applied here: MakeBasicHistsMB outputs feed the weight-derivation
-    // chain (vz weight, MBD weight, calo & MBD scale factors), so applying any of
-    // those weights to its own histograms would be circular.
 
     TFile *wf = new TFile(Form("histmb_isMC%d_thread%d.root", isMC, thread), "recreate");
     TH1D *h_mbd_charge_sum = new TH1D("h_mbd_charge_sum", ";MBD charge sum;Events", 200, 0, 650);
@@ -154,7 +146,6 @@ static void MakeBasicHistsMB_thread(bool isMC, Long64_t start, Long64_t end, int
     TH1D *h_bimp = nullptr;
     TH1D *h_ncoll = nullptr;
     TH1D *h_npart = nullptr;
-    // MC-only scaled total calo ET and MBD charge sum histograms
     std::vector<TH1D *> h_totalcalo_et_scaled;
     std::vector<TH1D *> h_totalcalo_et_scaled_mbd_charge_sum_lt200;
     std::vector<TH1D *> h_mbd_charge_sum_scaled;
@@ -207,23 +198,18 @@ static void MakeBasicHistsMB_thread(bool isMC, Long64_t start, Long64_t end, int
         if (processed_events % 100000 == 0) cout << "Thread id " << thread << " Processing entry " << processed_events << " / " << totalevents << " (" << (double)(processed_events) / totalevents * 100.0 << "%)" << endl;
         processed_events++;
         if (!isMC && ScaledTriggerBit[14] != 1) continue;
+        if (!PassAnalysisVzCut(vz)) continue;
 
-        const bool pass_nhit = PassAnalysisMbdNhitCut(mbd_nhits_south, mbd_nhits_north);
-        const bool pass_vz_tight = PassAnalysisVzCut(vz);
         const double mbd_charge_sum = mbd_charge_south + mbd_charge_north;
-        // Weight-derivation input: vz + nhit only. No analytic mbd_charge_sum cap here —
-        // that gets applied downstream (PassAnalysisEventCut in jet pipeline, fit ranges, etc).
-        const bool pass_event = pass_vz_tight && pass_nhit;
         const double totalcalo_et = totalemcal_et + totalihcal_et + totalohcal_et;
         const double zdc_energy_sum = zdc_energy_south + zdc_energy_north;
         const bool pass_mbd_charge_sum_lt200 = (mbd_charge_sum < 200.);
 
-        // MakeBasicHistsMB is a weight-derivation input — NO weights.
         const double wmc = 1.0;
 
-        if (pass_nhit) {
+        {
             h_mbd_time_south_vs_north->Fill(mbd_time_south, mbd_time_north, wmc);
-            if (pass_event) {
+            {
                 h_vz->Fill(vz, wmc);
                 h_vz_mbd_nhit->Fill(vz, wmc);
                 h_mbd_charge_sum->Fill(mbd_charge_sum, wmc);
@@ -257,7 +243,7 @@ static void MakeBasicHistsMB_thread(bool isMC, Long64_t start, Long64_t end, int
             h_truth_vz->Fill(truth_vz, wmc);
             h_vz_vs_truth_vz->Fill(truth_vz, vz, wmc);
 
-            if (pass_nhit) {
+            {
                 h_bimp->Fill(bimp, wmc);
                 h_ncoll->Fill(ncoll, wmc);
                 h_npart->Fill(npart, wmc);

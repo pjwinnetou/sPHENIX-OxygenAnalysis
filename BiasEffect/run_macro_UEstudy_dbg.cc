@@ -1,12 +1,3 @@
-// Diagnostic version. Compare 4 weak-exclusion rho's + 2 hard-exclusion rho's.
-//   rhoA  = |eta_kt|<0.7  drop 2 hardest                (= current macro)
-//   rhoB  = |eta_kt|<1.1  drop 2 hardest
-//   rhoC  = |eta_kt|<2.0  drop 2 hardest
-//   rhoD  = |eta_kt|<2.0  drop N=4 hardest
-//   rhoE  = HARD EXCLUSION |eta_kt|<0.7 : veto particles within R of any
-//           anti-kT signal jet with pT>5 GeV, then take median of remaining kT
-//           patches (no top-N drop needed)
-//   rhoF  = HARD EXCLUSION |eta_kt|<2.0 : same veto, wider acceptance
 
 #include "Pythia8/Pythia.h"
 #include "Pythia8/HeavyIons.h"
@@ -33,7 +24,6 @@ namespace fj  = fastjet;
 
 static inline double dphi_pi(double a, double b){double d=a-b; while(d>M_PI)d-=2*M_PI; while(d<=-M_PI)d+=2*M_PI; return d;}
 
-// Compute (rho, sigma) by manual median over kT jets within |eta|<rhoEtaMax, dropping nDrop hardest.
 static void compute_rho(const std::vector<fj::PseudoJet>& kt_jets,
                         double rhoEtaMax, int nDrop,
                         double& rho, double& sigma, int& nUsed)
@@ -85,7 +75,6 @@ int main(int argc, char* argv[])
     gSystem->mkdir("outputUEstudyDBG", kTRUE);
     TFile* wf = new TFile(Form("outputUEstudyDBG/out_job%d.root", jobIndex), "RECREATE");
 
-    // per-cent histograms  (0.5 GeV bins -> 200 bins over 0..100)
     const int    nB = 200;
     const double pTmax = 100;
     TH2D* h2_rhoA_vs_jpt[nCent];
@@ -213,9 +202,6 @@ int main(int argc, char* argv[])
         double rhoC=0,sC=0; int nC=0;  compute_rho(kt_jets, 2.0, 2, rhoC, sC, nC);
         double rhoD=0,sD=0; int nD=0;  compute_rho(kt_jets, 2.0, 4, rhoD, sD, nD);
 
-        // HARD EXCLUSION: build a list of anti-kT signal jets with pT > 5 GeV
-        // (any rapidity), then veto particles within R of any of them, re-cluster
-        // with kT, take median over surviving patches.
         const double hardJetPtCut = 5.0;
         const double vetoR = jetR;
         std::vector<fj::PseudoJet> hard_jets;
@@ -238,7 +224,6 @@ int main(int argc, char* argv[])
         // re-cluster the surviving particles with kT
         fj::ClusterSequenceArea cs_kt_excl(particles_excl, jet_def_kt, area_def);
         auto kt_jets_excl = cs_kt_excl.inclusive_jets(0.0);
-        // For hard exclusion ρ we don't drop any patches (hard process is gone).
         double rhoE=0,sE=0; int nE=0;  compute_rho(kt_jets_excl, 0.7, 0, rhoE, sE, nE);
         double rhoF=0,sF=0; int nF=0;  compute_rho(kt_jets_excl, 2.0, 0, rhoF, sF, nF);
 
@@ -246,7 +231,6 @@ int main(int argc, char* argv[])
         h_nC[ic]->Fill(nC, weight);
         h_nE[ic]->Fill(nE, weight);
 
-        // per-jet entries vs that jet's pT (matches the published plot's binning)
         for (const auto& jet : signal_jets) {
             if (std::fabs(jet.eta()) >= jetEtaMax) continue;
             const double jpt = jet.pt();

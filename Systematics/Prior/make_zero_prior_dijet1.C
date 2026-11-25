@@ -4,11 +4,6 @@
 #include "TH1.h"
 #include "TKey.h"
 
-// Placeholder: rewrite prior_systematics_dijet1_ptrecoweight0.root as a
-// structurally identical file in which every histogram is identically zero,
-// so the dijet1 prior systematic is taken as 0% (the dijet1 prior chain is
-// not rerun for now). combine_systematics.cc reads it like any other source --
-// no special-casing needed.
 void make_zero_prior_dijet1()
 {
   const char* fname = "prior_systematics_dijet1_ptrecoweight0.root";

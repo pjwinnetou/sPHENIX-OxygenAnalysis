@@ -14,14 +14,6 @@
 #include "../../Headers/basicplotutils.h"
 #include "../../Headers/analysiscuts.h"
 
-// Cross-check: nodijet / dijet final-spectra ratio, with and without bkg
-// subtraction on the nodijet side. Three inputs:
-//   - dijet1 (with dijet cut, live nominal)
-//   - dijet0 with bkg sub (live nominal, since the nominal pipeline now bakes
-//     in the BkgPurity window-method multiplication)
-//   - dijet0 without bkg sub (freshly produced via the env-tagged chain in
-//     this directory; see make_nobkgremoved_input.cc and chain_nobkg.log)
-
 namespace
 {
   const char* kDijetPath        = "../../FinalSpectra/final_spectra_OO_dijet1_ptrecoweight0.root";
@@ -89,7 +81,6 @@ void draw_dijet_ratio_bkgsub_comparison()
     ratio_bk[isel] = hr_bk;
     ratio_nb[isel] = hr_nb;
 
-    // Style: bkg-sub on = blue filled circle, bkg-sub off = black filled square.
     hr_bk->SetMarkerColor(kAzure+2);
     hr_bk->SetLineColor(kAzure+2);
     hr_bk->SetLineWidth(2);
@@ -169,8 +160,6 @@ void draw_dijet_ratio_bkgsub_comparison()
     }
   }
 
-  // All-centralities overlay: ratios colored by centrality, solid = with bkg sub,
-  // dashed open = without bkg sub.
   {
     const std::string cname = Form("c_dijet_ratio_bkgsub_compare_allcent_%s", kOutTag);
     TCanvas* c = new TCanvas(cname.c_str(), "", 800, 600);

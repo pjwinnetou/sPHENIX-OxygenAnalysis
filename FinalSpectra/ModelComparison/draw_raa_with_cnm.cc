@@ -25,8 +25,6 @@
 
 namespace
 {
-  // Local copy of pp total luminosity; ppAnalysis/Headers/basicplotutils.h cannot
-  // be included alongside ../../Headers/basicplotutils.h (file-scope symbol collisions).
   constexpr double kPpTotalLumiPbInv = 21.27728;
 
   TGraphAsymmErrors* make_syst_graph(TGraphAsymmErrors* gnom, TH1D* h_up, TH1D* h_dn,
@@ -67,7 +65,6 @@ namespace
     return bins;
   }
 
-  // Close a band polygon from upper/lower curves (both left-to-right).
   TGraph* make_band_smooth(const std::vector<double>& xUp, const std::vector<double>& yUp,
                            const std::vector<double>& xDn, const std::vector<double>& yDn,
                            const char* name)
@@ -83,10 +80,6 @@ namespace
     return g;
   }
 
-  // The first two columns of the RAA txt files are bin indices (0,1,2,...) —
-  // physical pT edges come from `bins` (ptbins_200GeV.txt). Errors are
-  // pdf and scale envelopes combined in quadrature around R_AA_central.
-  // Returns a closed polygon TGraph for "F same"/"L same" drawing.
   TGraph* read_raa_band(const char* path,
                         const std::vector<std::pair<double, double>>& bins,
                         const char* name)
@@ -108,14 +101,11 @@ namespace
       double dp_dn = central - pmin, ds_dn = central - smin;
       double ey_up = std::sqrt(dp_up * dp_up + ds_up * ds_up);
       double ey_dn = std::sqrt(dp_dn * dp_dn + ds_dn * ds_dn);
-      // Rescale 90% CL → 1σ (68% CL) under Gaussian assumption: divide by 1.645.
       constexpr double k90to68 = 1.6449;
       ey_up /= k90to68;
       ey_dn /= k90to68;
       double yU = central + ey_up;
       double yD = central - ey_dn;
-      // Extend first/last point to the outer bin edge so band spans the
-      // full pT range (e.g. 10..50) instead of only between bin centers.
       if (ipt == 0) {
         xUp.push_back(bins[ipt].first);  yUp.push_back(yU);
         xDn.push_back(bins[ipt].first);  yDn.push_back(yD);
@@ -140,7 +130,6 @@ void draw_raa_with_cnm()
   constexpr double xrangemin = 19.0;
   constexpr double xrangemax = 60.0;
 
-  // ---- inclusive data ----
   const std::string fin_name = "../final_spectra_OO_dijet0_ptrecoweight0";
   TFile* fin = TFile::Open(Form("%s.root", fin_name.c_str()), "READ");
   if (!fin || fin->IsZombie()) {
@@ -170,7 +159,6 @@ void draw_raa_with_cnm()
     }
   }
 
-  // ---- build theory bands from RAA txt files (pdf+scale in quadrature, 90% CL) ----
   auto ptbins = read_ptbins("ptbins_200GeV.txt");
   TGraph* g_nnnpdf = read_raa_band(
       "RAA_200GeV_nNNPDF30_nlo_as_0118_A16_Z8_nNNPDF30_nlo_as_0118_p_90.0_LO_median.txt",
@@ -189,7 +177,6 @@ void draw_raa_with_cnm()
   g_tuju  ->SetFillColorAlpha(kOrange - 3, 0.35);
   g_tuju  ->SetLineColor(kOrange + 1); g_tuju  ->SetLineWidth(2);
 
-  // ---- canvas ----
   graa->SetMarkerColor(kBlack);
   graa->SetTitle("");
   graa->SetLineColor(kBlack);
@@ -229,8 +216,6 @@ void draw_raa_with_cnm()
     graa_sys->Draw("5 same");
   }
 
-  // Theory bands underneath the data points (fill + outline).
-  // Draw order: nNNPDF first (back), EPPS21 middle, TUJU21 last (front).
   g_nnnpdf->Draw("F same"); g_nnnpdf->Draw("L same");
   g_epps  ->Draw("F same"); g_epps  ->Draw("L same");
   g_tuju  ->Draw("F same"); g_tuju  ->Draw("L same");

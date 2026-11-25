@@ -20,10 +20,6 @@
 #include "../../Headers/jersmear.h"
 #include "../../Headers/jettreesetup.h"
 
-// MBD-efficiency systematic: prior-reweighted unfolding response.
-// The MC response is nominal; only the prior weights and the data input built
-// with the dijet1 data-derived MBD-efficiency fits differ from nominal.
-
 const float kMatchDR = 0.3;
 const int kNSelections = nCentBins + 1;
 
@@ -36,7 +32,6 @@ struct MatchPair
 
 namespace
 {
-
   const char* centrality_label(const int icent)
   {
     return (icent == 0) ? "all" : Form("cent%d", icent - 1);
@@ -45,13 +40,6 @@ namespace
   std::string cent_suffix(const int icent)
   {
     return (icent == 0) ? "" : Form("_cent%d", icent - 1);
-  }
-
-  // Per-centrality prior-weight fit form, matching derive_prior_weights_mbdeff:
-  // all/cent0/cent1/cent2 -> sigmoid5, cent3 -> lin_minus_gauss_plus_gauss.
-  const char* prior_fit_suffix(const int icent)
-  {
-    return (icent == kNSelections - 1) ? "lin_minus_gauss_plus_gauss" : "sigmoid5";
   }
 
   double get_hist_weight(TH1D* h, const double x)
@@ -68,19 +56,59 @@ namespace
     const double y = f->Eval(x);
     return (y > 0.0) ? y : 1.0;
   }
+
+  TF1* load_pt_reweight_fit(TFile* fweight, const int icent, const char* rSuffix, const char* clone_suffix)
+  {
+    const bool is_all = (icent == 0);
+    const std::string best_name = is_all ? Form("f_pt_ratio_all_best_%s", rSuffix)
+                                         : Form("f_pt_ratio_cent_%d_best_%s", icent - 1, rSuffix);
+    const std::string fallback_name = is_all ? Form("f_pt_ratio_all_pol1_%s", rSuffix)
+                                             : Form("f_pt_ratio_cent_%d_pol1_%s", icent - 1, rSuffix);
+
+    TF1* f = static_cast<TF1*>(fweight->Get(best_name.c_str()));
+    if (!f) {
+      std::cerr << "Missing " << best_name << "; falling back to " << fallback_name << std::endl;
+      f = static_cast<TF1*>(fweight->Get(fallback_name.c_str()));
+    }
+    if (!f) {
+      std::cerr << "Missing reco-pT weight fit for selection " << centrality_label(icent)
+                << " " << rSuffix << std::endl;
+      return nullptr;
+    }
+    return static_cast<TF1*>(f->Clone(Form("%s_%s", best_name.c_str(), clone_suffix)));
+  }
+
+  const char* prior_fit_suffix(const int icent)
+  {
+    return (icent == kNSelections - 1) ? "two_gauss" : "sigmoid5";
+  }
+
+  TF1* load_prior_weight_fit(TFile* fprior, const int icent, const char* rSuffix, const char* clone_suffix)
+  {
+    const char* label = centrality_label(icent);
+    const std::string name = Form("f_prior_weight_%s_%s_%s", label, prior_fit_suffix(icent), rSuffix);
+    TF1* f = static_cast<TF1*>(fprior->Get(name.c_str()));
+    if (!f) {
+      std::cerr << "Missing prior-weight fit " << name << std::endl;
+      return nullptr;
+    }
+    return static_cast<TF1*>(f->Clone(Form("%s_%s", name.c_str(), clone_suffix)));
+  }
 }
 
 void makeunfolding_mbdeff(int nworkers = 32,
-                          bool applyDijetCut = false)
+                              bool applyDijetCut = false)
 {
+  const bool apply_reco_pt_reweight = false;
+  const bool applyEmcalFracCut = false;
+  const bool applyEmcalFracCutNoUpper = false;
+  const bool applyTimeShiftCorrection = true;
+  (void) applyEmcalFracCut; (void) applyEmcalFracCutNoUpper; (void) applyTimeShiftCorrection;
   const int dijet_num = applyDijetCut ? 1 : 0;
-  // Hardcoded: apply_reco_pt_reweight=false,
-  //            applyEmcalFracCut=false, applyEmcalFracCutNoUpper=false,
-  //            applyTimeShiftCorrection=true
 
   TFile* fweightvz = TFile::Open(Form("../../Corrections/weightoutput/out_weights_datamc_vzweight_dijet%d.root", dijet_num), "READ");
   if (!fweightvz || fweightvz->IsZombie()) {
-    std::cerr << "Failed to open out_weights_datamc_vzweight_dijet0.root" << std::endl;
+    std::cerr << "Failed to open out_weights_datamc_vzweight_dijet" << applyDijetCut << ".root" << std::endl;
     return;
   }
 
@@ -92,17 +120,19 @@ void makeunfolding_mbdeff(int nworkers = 32,
   }
   TH1D* h_vz_ratio = static_cast<TH1D*>(h_vz_ratio_in->Clone("h_vz_ratio_for_mbdeff"));
   h_vz_ratio->SetDirectory(nullptr);
+
+  TF1* f_pt_ratio[kNR][kNSelections] = {{nullptr}};
   fweightvz->Close();
 
   TH1D* h_mbd_ratio = nullptr;
   {
     TFile* fmbd = TFile::Open("../../Corrections/plots_jet_centrality/ratio_mbd_charge_sum.root", "READ");
     if (fmbd && !fmbd->IsZombie()) {
-      TH1D* htmp = static_cast<TH1D*>(fmbd->Get("h_ratio_mbd_charge_sum"));
-      if (htmp) { h_mbd_ratio = static_cast<TH1D*>(htmp->Clone("h_mbd_ratio_mbdeff_nominal")); h_mbd_ratio->SetDirectory(nullptr); }
+      TH1D* htmp = static_cast<TH1D*>(fmbd->Get("h_ratio_cent"));
+      if (htmp) { h_mbd_ratio = static_cast<TH1D*>(htmp->Clone("h_mbd_ratio_mbdeff")); h_mbd_ratio->SetDirectory(nullptr); }
       fmbd->Close();
     }
-    if (!h_mbd_ratio) std::cerr << "WARNING: cannot load h_ratio_mbd_charge_sum; MBD weight = 1\n";
+    if (!h_mbd_ratio) std::cerr << "WARNING: cannot load h_ratio_cent; centbin weight = 1\n";
   }
 
   TFile* fdata = TFile::Open(Form("../../HistMaker/inputdatarecohist_mbdeffsys_jet_isMB0_dijet%d.root", dijet_num), "READ");
@@ -118,348 +148,368 @@ void makeunfolding_mbdeff(int nworkers = 32,
     return;
   }
 
-  TF1* f_prior_weight[kNSelections] = {nullptr};
-  for (int icent = 0; icent < kNSelections; ++icent) {
-    TF1* f = static_cast<TF1*>(fprior->Get(Form("f_prior_weight_%s_%s", centrality_label(icent), prior_fit_suffix(icent))));
-    if (!f) {
-      std::cerr << "Missing prior-weight fit for selection " << centrality_label(icent) << std::endl;
-      fprior->Close();
-      fdata->Close();
-      return;
+  TF1* f_prior_weight[kNR][kNSelections] = {{nullptr}};
+  for (int r = 0; r < kNR; ++r) {
+    for (int icent = 0; icent < kNSelections; ++icent) {
+      TF1* f = load_prior_weight_fit(fprior, icent, kJetRSuffix[r], "mbdeff_input");
+      if (!f) {
+        fprior->Close();
+        fdata->Close();
+        return;
+      }
+      f_prior_weight[r][icent] = f;
     }
-    f_prior_weight[icent] = static_cast<TF1*>(f->Clone(Form("f_prior_weight_%s_%s_mbdeff_input", centrality_label(icent), prior_fit_suffix(icent))));
   }
   fprior->Close();
 
-  TH1D* h_data[kNSelections] = {nullptr};
-  {
-    TH1D* h = static_cast<TH1D*>(fdata->Get("h_sub_jet_pt_calib_mbdeffsys_cent_all"));
-    if (!h) {
-      std::cerr << "Missing h_sub_jet_pt_calib_mbdeffsys_cent_all" << std::endl;
-      fdata->Close();
-      return;
+  TH1D* h_data[kNR][kNSelections] = {{nullptr}};
+  for (int r = 0; r < kNR; ++r) {
+    const char* rs = kJetRSuffix[r];
+    {
+      TH1D* h = static_cast<TH1D*>(fdata->Get(Form("h_sub_jet_pt_calib_mbdeffsys_cent_all_%s", rs)));
+      if (!h) {
+        std::cerr << "Missing h_sub_jet_pt_calib_mbdeffsys_cent_all_" << rs << std::endl;
+        fdata->Close();
+        return;
+      }
+      h_data[r][0] = static_cast<TH1D*>(h->Clone(Form("h_data_reco_all_%s", rs)));
+      h_data[r][0]->SetDirectory(nullptr);
     }
-    h_data[0] = static_cast<TH1D*>(h->Clone("h_data_reco_all"));
-    h_data[0]->SetDirectory(nullptr);
-  }
-  for (int icent = 0; icent < nCentBins; ++icent) {
-    TH1D* h = static_cast<TH1D*>(fdata->Get(Form("h_sub_jet_pt_calib_mbdeffsys_cent_%d", icent)));
-    if (!h) {
-      std::cerr << "Missing data histogram for cent " << icent << std::endl;
-      fdata->Close();
-      return;
+    for (int icent = 0; icent < nCentBins; ++icent) {
+      TH1D* h = static_cast<TH1D*>(fdata->Get(Form("h_sub_jet_pt_calib_mbdeffsys_cent_%d_%s", icent, rs)));
+      if (!h) {
+        std::cerr << "Missing data histogram for cent " << icent << " " << rs << std::endl;
+        fdata->Close();
+        return;
+      }
+      h_data[r][icent + 1] = static_cast<TH1D*>(h->Clone(Form("h_data_reco_cent%d_%s", icent, rs)));
+      h_data[r][icent + 1]->SetDirectory(nullptr);
     }
-    h_data[icent + 1] = static_cast<TH1D*>(h->Clone(Form("h_data_reco_cent%d", icent)));
-    h_data[icent + 1]->SetDirectory(nullptr);
   }
   fdata->Close();
 
-  TH1D* h_jer = load_jer_lookup("../../JER/jer_lookup.root");
-  if (!h_jer) {
-    std::cerr << "makeunfolding_mbdeff: failed to load JER lookup table" << std::endl;
-    return;
-  }
+  TH1D* h_reco_total_full[kNR][kNSelections] = {{nullptr}};
+  TH1D* h_truth_total_full[kNR][kNSelections] = {{nullptr}};
+  TH1D* h_reco_matched_full[kNR][kNSelections] = {{nullptr}};
+  TH1D* h_truth_matched_full[kNR][kNSelections] = {{nullptr}};
+  TH1D* h_purity_full[kNR][kNSelections] = {{nullptr}};
+  TH1D* h_efficiency_full[kNR][kNSelections] = {{nullptr}};
+  TH2D* h_response_full[kNR][kNSelections] = {{nullptr}};
+  TH1D* h_reco_total_sumw2_full[kNR][kNSelections] = {{nullptr}};
+  TH1D* h_truth_total_sumw2_full[kNR][kNSelections] = {{nullptr}};
 
-  TH1D* h_reco_total_full[kNSelections] = {nullptr};
-  TH1D* h_truth_total_full[kNSelections] = {nullptr};
-  TH1D* h_reco_matched_full[kNSelections] = {nullptr};
-  TH1D* h_truth_matched_full[kNSelections] = {nullptr};
-  TH1D* h_purity_full[kNSelections] = {nullptr};
-  TH1D* h_efficiency_full[kNSelections] = {nullptr};
-  TH2D* h_response_full[kNSelections] = {nullptr};
-  TH1D* h_reco_total_sumw2_full[kNSelections] = {nullptr};
-  TH1D* h_truth_total_sumw2_full[kNSelections] = {nullptr};
+  TH1D* h_reco_total_half_response[kNR][kNSelections] = {{nullptr}};
+  TH1D* h_truth_total_half_response[kNR][kNSelections] = {{nullptr}};
+  TH1D* h_reco_matched_half_response[kNR][kNSelections] = {{nullptr}};
+  TH1D* h_truth_matched_half_response[kNR][kNSelections] = {{nullptr}};
+  TH1D* h_purity_half_response[kNR][kNSelections] = {{nullptr}};
+  TH1D* h_efficiency_half_response[kNR][kNSelections] = {{nullptr}};
+  TH2D* h_response_half_response[kNR][kNSelections] = {{nullptr}};
+  TH1D* h_reco_total_sumw2_half_response[kNR][kNSelections] = {{nullptr}};
+  TH1D* h_truth_total_sumw2_half_response[kNR][kNSelections] = {{nullptr}};
 
-  TH1D* h_reco_total_half_response[kNSelections] = {nullptr};
-  TH1D* h_truth_total_half_response[kNSelections] = {nullptr};
-  TH1D* h_reco_matched_half_response[kNSelections] = {nullptr};
-  TH1D* h_truth_matched_half_response[kNSelections] = {nullptr};
-  TH1D* h_purity_half_response[kNSelections] = {nullptr};
-  TH1D* h_efficiency_half_response[kNSelections] = {nullptr};
-  TH2D* h_response_half_response[kNSelections] = {nullptr};
-  TH1D* h_reco_total_sumw2_half_response[kNSelections] = {nullptr};
-  TH1D* h_truth_total_sumw2_half_response[kNSelections] = {nullptr};
+  TH1D* h_reco_total_half_test[kNR][kNSelections] = {{nullptr}};
+  TH1D* h_truth_total_half_test[kNR][kNSelections] = {{nullptr}};
+  TH1D* h_reco_matched_half_test[kNR][kNSelections] = {{nullptr}};
+  TH1D* h_truth_matched_half_test[kNR][kNSelections] = {{nullptr}};
+  TH1D* h_purity_half_test[kNR][kNSelections] = {{nullptr}};
+  TH1D* h_efficiency_half_test[kNR][kNSelections] = {{nullptr}};
+  TH2D* h_response_half_test[kNR][kNSelections] = {{nullptr}};
+  TH1D* h_reco_total_sumw2_half_test[kNR][kNSelections] = {{nullptr}};
+  TH1D* h_truth_total_sumw2_half_test[kNR][kNSelections] = {{nullptr}};
 
-  TH1D* h_reco_total_half_test[kNSelections] = {nullptr};
-  TH1D* h_truth_total_half_test[kNSelections] = {nullptr};
-  TH1D* h_reco_matched_half_test[kNSelections] = {nullptr};
-  TH1D* h_truth_matched_half_test[kNSelections] = {nullptr};
-  TH1D* h_purity_half_test[kNSelections] = {nullptr};
-  TH1D* h_efficiency_half_test[kNSelections] = {nullptr};
-  TH2D* h_response_half_test[kNSelections] = {nullptr};
-  TH1D* h_reco_total_sumw2_half_test[kNSelections] = {nullptr};
-  TH1D* h_truth_total_sumw2_half_test[kNSelections] = {nullptr};
+  for (int r = 0; r < kNR; ++r) {
+    const char* rs = kJetRSuffix[r];
+    for (int icent = 0; icent < kNSelections; ++icent) {
+      const std::string cent = cent_suffix(icent);
 
-  for (int icent = 0; icent < kNSelections; ++icent) {
-    const std::string cent = cent_suffix(icent);
+      h_reco_total_full[r][icent] = new TH1D(Form("h_reco_total%s_nominal_%s", cent.c_str(), rs), ";p_{T}^{reco, calib} [GeV];counts", n_ptbinjet_jettrig_calib, ptbinjet_calib_jettrig);
+      h_truth_total_full[r][icent] = new TH1D(Form("h_truth_total%s_nominal_%s", cent.c_str(), rs), ";p_{T}^{truth} [GeV];counts", n_ptbinjet_truth, ptbinjet_truth);
+      h_reco_matched_full[r][icent] = new TH1D(Form("h_reco_matched%s_nominal_%s", cent.c_str(), rs), ";p_{T}^{reco, calib} [GeV];counts", n_ptbinjet_jettrig_calib, ptbinjet_calib_jettrig);
+      h_truth_matched_full[r][icent] = new TH1D(Form("h_truth_matched%s_nominal_%s", cent.c_str(), rs), ";p_{T}^{truth} [GeV];counts", n_ptbinjet_truth, ptbinjet_truth);
+      h_purity_full[r][icent] = new TH1D(Form("h_purity%s_nominal_%s", cent.c_str(), rs), ";p_{T}^{reco, calib} [GeV];Purity", n_ptbinjet_jettrig_calib, ptbinjet_calib_jettrig);
+      h_efficiency_full[r][icent] = new TH1D(Form("h_efficiency%s_nominal_%s", cent.c_str(), rs), ";p_{T}^{truth} [GeV];Efficiency", n_ptbinjet_truth, ptbinjet_truth);
+      h_response_full[r][icent] = new TH2D(Form("h_response%s_nominal_%s", cent.c_str(), rs), ";p_{T}^{reco, calib} [GeV];p_{T}^{truth} [GeV]",
+                                           n_ptbinjet_jettrig_calib, ptbinjet_calib_jettrig, n_ptbinjet_truth, ptbinjet_truth);
+      h_reco_total_sumw2_full[r][icent] = new TH1D(Form("h_reco_total_sumw2%s_nominal_%s", cent.c_str(), rs), "", n_ptbinjet_jettrig_calib, ptbinjet_calib_jettrig);
+      h_truth_total_sumw2_full[r][icent] = new TH1D(Form("h_truth_total_sumw2%s_nominal_%s", cent.c_str(), rs), "", n_ptbinjet_truth, ptbinjet_truth);
 
-    h_reco_total_full[icent] = new TH1D(Form("h_reco_total%s_nominal", cent.c_str()), ";p_{T}^{reco, calib} [GeV];counts", n_ptbinjet_jettrig_calib, ptbinjet_calib_jettrig);
-    h_truth_total_full[icent] = new TH1D(Form("h_truth_total%s_nominal", cent.c_str()), ";p_{T}^{truth} [GeV];counts", n_ptbinjet_truth, ptbinjet_truth);
-    h_reco_matched_full[icent] = new TH1D(Form("h_reco_matched%s_nominal", cent.c_str()), ";p_{T}^{reco, calib} [GeV];counts", n_ptbinjet_jettrig_calib, ptbinjet_calib_jettrig);
-    h_truth_matched_full[icent] = new TH1D(Form("h_truth_matched%s_nominal", cent.c_str()), ";p_{T}^{truth} [GeV];counts", n_ptbinjet_truth, ptbinjet_truth);
-    h_purity_full[icent] = new TH1D(Form("h_purity%s_nominal", cent.c_str()), ";p_{T}^{reco, calib} [GeV];Purity", n_ptbinjet_jettrig_calib, ptbinjet_calib_jettrig);
-    h_efficiency_full[icent] = new TH1D(Form("h_efficiency%s_nominal", cent.c_str()), ";p_{T}^{truth} [GeV];Efficiency", n_ptbinjet_truth, ptbinjet_truth);
-    h_response_full[icent] = new TH2D(Form("h_response%s_nominal", cent.c_str()), ";p_{T}^{reco, calib} [GeV];p_{T}^{truth} [GeV]",
-                                       n_ptbinjet_jettrig_calib, ptbinjet_calib_jettrig, n_ptbinjet_truth, ptbinjet_truth);
-    h_reco_total_sumw2_full[icent] = new TH1D(Form("h_reco_total_sumw2%s_nominal", cent.c_str()), "", n_ptbinjet_jettrig_calib, ptbinjet_calib_jettrig);
-    h_truth_total_sumw2_full[icent] = new TH1D(Form("h_truth_total_sumw2%s_nominal", cent.c_str()), "", n_ptbinjet_truth, ptbinjet_truth);
+      h_reco_total_half_response[r][icent] = new TH1D(Form("h_reco_total_half_response%s_nominal_%s", cent.c_str(), rs), ";p_{T}^{reco, calib} [GeV];counts", n_ptbinjet_jettrig_calib, ptbinjet_calib_jettrig);
+      h_truth_total_half_response[r][icent] = new TH1D(Form("h_truth_total_half_response%s_nominal_%s", cent.c_str(), rs), ";p_{T}^{truth} [GeV];counts", n_ptbinjet_truth, ptbinjet_truth);
+      h_reco_matched_half_response[r][icent] = new TH1D(Form("h_reco_matched_half_response%s_nominal_%s", cent.c_str(), rs), ";p_{T}^{reco, calib} [GeV];counts", n_ptbinjet_jettrig_calib, ptbinjet_calib_jettrig);
+      h_truth_matched_half_response[r][icent] = new TH1D(Form("h_truth_matched_half_response%s_nominal_%s", cent.c_str(), rs), ";p_{T}^{truth} [GeV];counts", n_ptbinjet_truth, ptbinjet_truth);
+      h_purity_half_response[r][icent] = new TH1D(Form("h_purity_half_response%s_nominal_%s", cent.c_str(), rs), ";p_{T}^{reco, calib} [GeV];Purity", n_ptbinjet_jettrig_calib, ptbinjet_calib_jettrig);
+      h_efficiency_half_response[r][icent] = new TH1D(Form("h_efficiency_half_response%s_nominal_%s", cent.c_str(), rs), ";p_{T}^{truth} [GeV];Efficiency", n_ptbinjet_truth, ptbinjet_truth);
+      h_response_half_response[r][icent] = new TH2D(Form("h_response_half_response%s_nominal_%s", cent.c_str(), rs), ";p_{T}^{reco, calib} [GeV];p_{T}^{truth} [GeV]",
+                                                    n_ptbinjet_jettrig_calib, ptbinjet_calib_jettrig, n_ptbinjet_truth, ptbinjet_truth);
+      h_reco_total_sumw2_half_response[r][icent] = new TH1D(Form("h_reco_total_sumw2_half_response%s_nominal_%s", cent.c_str(), rs), "", n_ptbinjet_jettrig_calib, ptbinjet_calib_jettrig);
+      h_truth_total_sumw2_half_response[r][icent] = new TH1D(Form("h_truth_total_sumw2_half_response%s_nominal_%s", cent.c_str(), rs), "", n_ptbinjet_truth, ptbinjet_truth);
 
-    h_reco_total_half_response[icent] = new TH1D(Form("h_reco_total_half_response%s_nominal", cent.c_str()), ";p_{T}^{reco, calib} [GeV];counts", n_ptbinjet_jettrig_calib, ptbinjet_calib_jettrig);
-    h_truth_total_half_response[icent] = new TH1D(Form("h_truth_total_half_response%s_nominal", cent.c_str()), ";p_{T}^{truth} [GeV];counts", n_ptbinjet_truth, ptbinjet_truth);
-    h_reco_matched_half_response[icent] = new TH1D(Form("h_reco_matched_half_response%s_nominal", cent.c_str()), ";p_{T}^{reco, calib} [GeV];counts", n_ptbinjet_jettrig_calib, ptbinjet_calib_jettrig);
-    h_truth_matched_half_response[icent] = new TH1D(Form("h_truth_matched_half_response%s_nominal", cent.c_str()), ";p_{T}^{truth} [GeV];counts", n_ptbinjet_truth, ptbinjet_truth);
-    h_purity_half_response[icent] = new TH1D(Form("h_purity_half_response%s_nominal", cent.c_str()), ";p_{T}^{reco, calib} [GeV];Purity", n_ptbinjet_jettrig_calib, ptbinjet_calib_jettrig);
-    h_efficiency_half_response[icent] = new TH1D(Form("h_efficiency_half_response%s_nominal", cent.c_str()), ";p_{T}^{truth} [GeV];Efficiency", n_ptbinjet_truth, ptbinjet_truth);
-    h_response_half_response[icent] = new TH2D(Form("h_response_half_response%s_nominal", cent.c_str()), ";p_{T}^{reco, calib} [GeV];p_{T}^{truth} [GeV]",
+      h_reco_total_half_test[r][icent] = new TH1D(Form("h_reco_total_half_test%s_nominal_%s", cent.c_str(), rs), ";p_{T}^{reco, calib} [GeV];counts", n_ptbinjet_jettrig_calib, ptbinjet_calib_jettrig);
+      h_truth_total_half_test[r][icent] = new TH1D(Form("h_truth_total_half_test%s_nominal_%s", cent.c_str(), rs), ";p_{T}^{truth} [GeV];counts", n_ptbinjet_truth, ptbinjet_truth);
+      h_reco_matched_half_test[r][icent] = new TH1D(Form("h_reco_matched_half_test%s_nominal_%s", cent.c_str(), rs), ";p_{T}^{reco, calib} [GeV];counts", n_ptbinjet_jettrig_calib, ptbinjet_calib_jettrig);
+      h_truth_matched_half_test[r][icent] = new TH1D(Form("h_truth_matched_half_test%s_nominal_%s", cent.c_str(), rs), ";p_{T}^{truth} [GeV];counts", n_ptbinjet_truth, ptbinjet_truth);
+      h_purity_half_test[r][icent] = new TH1D(Form("h_purity_half_test%s_nominal_%s", cent.c_str(), rs), ";p_{T}^{reco, calib} [GeV];Purity", n_ptbinjet_jettrig_calib, ptbinjet_calib_jettrig);
+      h_efficiency_half_test[r][icent] = new TH1D(Form("h_efficiency_half_test%s_nominal_%s", cent.c_str(), rs), ";p_{T}^{truth} [GeV];Efficiency", n_ptbinjet_truth, ptbinjet_truth);
+      h_response_half_test[r][icent] = new TH2D(Form("h_response_half_test%s_nominal_%s", cent.c_str(), rs), ";p_{T}^{reco, calib} [GeV];p_{T}^{truth} [GeV]",
                                                 n_ptbinjet_jettrig_calib, ptbinjet_calib_jettrig, n_ptbinjet_truth, ptbinjet_truth);
-    h_reco_total_sumw2_half_response[icent] = new TH1D(Form("h_reco_total_sumw2_half_response%s_nominal", cent.c_str()), "", n_ptbinjet_jettrig_calib, ptbinjet_calib_jettrig);
-    h_truth_total_sumw2_half_response[icent] = new TH1D(Form("h_truth_total_sumw2_half_response%s_nominal", cent.c_str()), "", n_ptbinjet_truth, ptbinjet_truth);
+      h_reco_total_sumw2_half_test[r][icent] = new TH1D(Form("h_reco_total_sumw2_half_test%s_nominal_%s", cent.c_str(), rs), "", n_ptbinjet_jettrig_calib, ptbinjet_calib_jettrig);
+      h_truth_total_sumw2_half_test[r][icent] = new TH1D(Form("h_truth_total_sumw2_half_test%s_nominal_%s", cent.c_str(), rs), "", n_ptbinjet_truth, ptbinjet_truth);
 
-    h_reco_total_half_test[icent] = new TH1D(Form("h_reco_total_half_test%s_nominal", cent.c_str()), ";p_{T}^{reco, calib} [GeV];counts", n_ptbinjet_jettrig_calib, ptbinjet_calib_jettrig);
-    h_truth_total_half_test[icent] = new TH1D(Form("h_truth_total_half_test%s_nominal", cent.c_str()), ";p_{T}^{truth} [GeV];counts", n_ptbinjet_truth, ptbinjet_truth);
-    h_reco_matched_half_test[icent] = new TH1D(Form("h_reco_matched_half_test%s_nominal", cent.c_str()), ";p_{T}^{reco, calib} [GeV];counts", n_ptbinjet_jettrig_calib, ptbinjet_calib_jettrig);
-    h_truth_matched_half_test[icent] = new TH1D(Form("h_truth_matched_half_test%s_nominal", cent.c_str()), ";p_{T}^{truth} [GeV];counts", n_ptbinjet_truth, ptbinjet_truth);
-    h_purity_half_test[icent] = new TH1D(Form("h_purity_half_test%s_nominal", cent.c_str()), ";p_{T}^{reco, calib} [GeV];Purity", n_ptbinjet_jettrig_calib, ptbinjet_calib_jettrig);
-    h_efficiency_half_test[icent] = new TH1D(Form("h_efficiency_half_test%s_nominal", cent.c_str()), ";p_{T}^{truth} [GeV];Efficiency", n_ptbinjet_truth, ptbinjet_truth);
-    h_response_half_test[icent] = new TH2D(Form("h_response_half_test%s_nominal", cent.c_str()), ";p_{T}^{reco, calib} [GeV];p_{T}^{truth} [GeV]",
-                                            n_ptbinjet_jettrig_calib, ptbinjet_calib_jettrig, n_ptbinjet_truth, ptbinjet_truth);
-    h_reco_total_sumw2_half_test[icent] = new TH1D(Form("h_reco_total_sumw2_half_test%s_nominal", cent.c_str()), "", n_ptbinjet_jettrig_calib, ptbinjet_calib_jettrig);
-    h_truth_total_sumw2_half_test[icent] = new TH1D(Form("h_truth_total_sumw2_half_test%s_nominal", cent.c_str()), "", n_ptbinjet_truth, ptbinjet_truth);
+      h_reco_total_full[r][icent]->Sumw2();
+      h_truth_total_full[r][icent]->Sumw2();
+      h_reco_matched_full[r][icent]->Sumw2();
+      h_truth_matched_full[r][icent]->Sumw2();
+      h_purity_full[r][icent]->Sumw2();
+      h_efficiency_full[r][icent]->Sumw2();
+      h_response_full[r][icent]->Sumw2();
+      h_reco_total_sumw2_full[r][icent]->Sumw2();
+      h_truth_total_sumw2_full[r][icent]->Sumw2();
 
-    h_reco_total_full[icent]->Sumw2();
-    h_truth_total_full[icent]->Sumw2();
-    h_reco_matched_full[icent]->Sumw2();
-    h_truth_matched_full[icent]->Sumw2();
-    h_purity_full[icent]->Sumw2();
-    h_efficiency_full[icent]->Sumw2();
-    h_response_full[icent]->Sumw2();
-    h_reco_total_sumw2_full[icent]->Sumw2();
-    h_truth_total_sumw2_full[icent]->Sumw2();
+      h_reco_total_half_response[r][icent]->Sumw2();
+      h_truth_total_half_response[r][icent]->Sumw2();
+      h_reco_matched_half_response[r][icent]->Sumw2();
+      h_truth_matched_half_response[r][icent]->Sumw2();
+      h_purity_half_response[r][icent]->Sumw2();
+      h_efficiency_half_response[r][icent]->Sumw2();
+      h_response_half_response[r][icent]->Sumw2();
+      h_reco_total_sumw2_half_response[r][icent]->Sumw2();
+      h_truth_total_sumw2_half_response[r][icent]->Sumw2();
 
-    h_reco_total_half_response[icent]->Sumw2();
-    h_truth_total_half_response[icent]->Sumw2();
-    h_reco_matched_half_response[icent]->Sumw2();
-    h_truth_matched_half_response[icent]->Sumw2();
-    h_purity_half_response[icent]->Sumw2();
-    h_efficiency_half_response[icent]->Sumw2();
-    h_response_half_response[icent]->Sumw2();
-    h_reco_total_sumw2_half_response[icent]->Sumw2();
-    h_truth_total_sumw2_half_response[icent]->Sumw2();
-
-    h_reco_total_half_test[icent]->Sumw2();
-    h_truth_total_half_test[icent]->Sumw2();
-    h_reco_matched_half_test[icent]->Sumw2();
-    h_truth_matched_half_test[icent]->Sumw2();
-    h_purity_half_test[icent]->Sumw2();
-    h_efficiency_half_test[icent]->Sumw2();
-    h_response_half_test[icent]->Sumw2();
-    h_reco_total_sumw2_half_test[icent]->Sumw2();
-    h_truth_total_sumw2_half_test[icent]->Sumw2();
+      h_reco_total_half_test[r][icent]->Sumw2();
+      h_truth_total_half_test[r][icent]->Sumw2();
+      h_reco_matched_half_test[r][icent]->Sumw2();
+      h_truth_matched_half_test[r][icent]->Sumw2();
+      h_purity_half_test[r][icent]->Sumw2();
+      h_efficiency_half_test[r][icent]->Sumw2();
+      h_response_half_test[r][icent]->Sumw2();
+      h_reco_total_sumw2_half_test[r][icent]->Sumw2();
+      h_truth_total_sumw2_half_test[r][icent]->Sumw2();
+    }
   }
 
   struct NominalHistSet {
-    TH1D* h_reco_total_full[kNSelections];
-    TH1D* h_truth_total_full[kNSelections];
-    TH1D* h_reco_matched_full[kNSelections];
-    TH1D* h_truth_matched_full[kNSelections];
-    TH1D* h_purity_full[kNSelections];
-    TH1D* h_efficiency_full[kNSelections];
-    TH2D* h_response_full[kNSelections];
-    TH1D* h_reco_total_sumw2_full[kNSelections];
-    TH1D* h_truth_total_sumw2_full[kNSelections];
-    TH1D* h_reco_total_half_response[kNSelections];
-    TH1D* h_truth_total_half_response[kNSelections];
-    TH1D* h_reco_matched_half_response[kNSelections];
-    TH1D* h_truth_matched_half_response[kNSelections];
-    TH1D* h_purity_half_response[kNSelections];
-    TH1D* h_efficiency_half_response[kNSelections];
-    TH2D* h_response_half_response[kNSelections];
-    TH1D* h_reco_total_sumw2_half_response[kNSelections];
-    TH1D* h_truth_total_sumw2_half_response[kNSelections];
-    TH1D* h_reco_total_half_test[kNSelections];
-    TH1D* h_truth_total_half_test[kNSelections];
-    TH1D* h_reco_matched_half_test[kNSelections];
-    TH1D* h_truth_matched_half_test[kNSelections];
-    TH1D* h_purity_half_test[kNSelections];
-    TH1D* h_efficiency_half_test[kNSelections];
-    TH2D* h_response_half_test[kNSelections];
-    TH1D* h_reco_total_sumw2_half_test[kNSelections];
-    TH1D* h_truth_total_sumw2_half_test[kNSelections];
+    TH1D* h_reco_total_full[kNR][kNSelections];
+    TH1D* h_truth_total_full[kNR][kNSelections];
+    TH1D* h_reco_matched_full[kNR][kNSelections];
+    TH1D* h_truth_matched_full[kNR][kNSelections];
+    TH1D* h_purity_full[kNR][kNSelections];
+    TH1D* h_efficiency_full[kNR][kNSelections];
+    TH2D* h_response_full[kNR][kNSelections];
+    TH1D* h_reco_total_sumw2_full[kNR][kNSelections];
+    TH1D* h_truth_total_sumw2_full[kNR][kNSelections];
+    TH1D* h_reco_total_half_response[kNR][kNSelections];
+    TH1D* h_truth_total_half_response[kNR][kNSelections];
+    TH1D* h_reco_matched_half_response[kNR][kNSelections];
+    TH1D* h_truth_matched_half_response[kNR][kNSelections];
+    TH1D* h_purity_half_response[kNR][kNSelections];
+    TH1D* h_efficiency_half_response[kNR][kNSelections];
+    TH2D* h_response_half_response[kNR][kNSelections];
+    TH1D* h_reco_total_sumw2_half_response[kNR][kNSelections];
+    TH1D* h_truth_total_sumw2_half_response[kNR][kNSelections];
+    TH1D* h_reco_total_half_test[kNR][kNSelections];
+    TH1D* h_truth_total_half_test[kNR][kNSelections];
+    TH1D* h_reco_matched_half_test[kNR][kNSelections];
+    TH1D* h_truth_matched_half_test[kNR][kNSelections];
+    TH1D* h_purity_half_test[kNR][kNSelections];
+    TH1D* h_efficiency_half_test[kNR][kNSelections];
+    TH2D* h_response_half_test[kNR][kNSelections];
+    TH1D* h_reco_total_sumw2_half_test[kNR][kNSelections];
+    TH1D* h_truth_total_sumw2_half_test[kNR][kNSelections];
   };
 
   auto make_hist_set = [&](const char* suffix) -> NominalHistSet {
     NominalHistSet hs{};
-    for (int icent = 0; icent < kNSelections; ++icent) {
-      hs.h_reco_total_full[icent] = static_cast<TH1D*>(h_reco_total_full[icent]->Clone(Form("%s%s", h_reco_total_full[icent]->GetName(), suffix)));
-      hs.h_truth_total_full[icent] = static_cast<TH1D*>(h_truth_total_full[icent]->Clone(Form("%s%s", h_truth_total_full[icent]->GetName(), suffix)));
-      hs.h_reco_matched_full[icent] = static_cast<TH1D*>(h_reco_matched_full[icent]->Clone(Form("%s%s", h_reco_matched_full[icent]->GetName(), suffix)));
-      hs.h_truth_matched_full[icent] = static_cast<TH1D*>(h_truth_matched_full[icent]->Clone(Form("%s%s", h_truth_matched_full[icent]->GetName(), suffix)));
-      hs.h_purity_full[icent] = static_cast<TH1D*>(h_purity_full[icent]->Clone(Form("%s%s", h_purity_full[icent]->GetName(), suffix)));
-      hs.h_efficiency_full[icent] = static_cast<TH1D*>(h_efficiency_full[icent]->Clone(Form("%s%s", h_efficiency_full[icent]->GetName(), suffix)));
-      hs.h_response_full[icent] = static_cast<TH2D*>(h_response_full[icent]->Clone(Form("%s%s", h_response_full[icent]->GetName(), suffix)));
-      hs.h_reco_total_sumw2_full[icent] = static_cast<TH1D*>(h_reco_total_sumw2_full[icent]->Clone(Form("%s%s", h_reco_total_sumw2_full[icent]->GetName(), suffix)));
-      hs.h_truth_total_sumw2_full[icent] = static_cast<TH1D*>(h_truth_total_sumw2_full[icent]->Clone(Form("%s%s", h_truth_total_sumw2_full[icent]->GetName(), suffix)));
-      hs.h_reco_total_half_response[icent] = static_cast<TH1D*>(h_reco_total_half_response[icent]->Clone(Form("%s%s", h_reco_total_half_response[icent]->GetName(), suffix)));
-      hs.h_truth_total_half_response[icent] = static_cast<TH1D*>(h_truth_total_half_response[icent]->Clone(Form("%s%s", h_truth_total_half_response[icent]->GetName(), suffix)));
-      hs.h_reco_matched_half_response[icent] = static_cast<TH1D*>(h_reco_matched_half_response[icent]->Clone(Form("%s%s", h_reco_matched_half_response[icent]->GetName(), suffix)));
-      hs.h_truth_matched_half_response[icent] = static_cast<TH1D*>(h_truth_matched_half_response[icent]->Clone(Form("%s%s", h_truth_matched_half_response[icent]->GetName(), suffix)));
-      hs.h_purity_half_response[icent] = static_cast<TH1D*>(h_purity_half_response[icent]->Clone(Form("%s%s", h_purity_half_response[icent]->GetName(), suffix)));
-      hs.h_efficiency_half_response[icent] = static_cast<TH1D*>(h_efficiency_half_response[icent]->Clone(Form("%s%s", h_efficiency_half_response[icent]->GetName(), suffix)));
-      hs.h_response_half_response[icent] = static_cast<TH2D*>(h_response_half_response[icent]->Clone(Form("%s%s", h_response_half_response[icent]->GetName(), suffix)));
-      hs.h_reco_total_sumw2_half_response[icent] = static_cast<TH1D*>(h_reco_total_sumw2_half_response[icent]->Clone(Form("%s%s", h_reco_total_sumw2_half_response[icent]->GetName(), suffix)));
-      hs.h_truth_total_sumw2_half_response[icent] = static_cast<TH1D*>(h_truth_total_sumw2_half_response[icent]->Clone(Form("%s%s", h_truth_total_sumw2_half_response[icent]->GetName(), suffix)));
-      hs.h_reco_total_half_test[icent] = static_cast<TH1D*>(h_reco_total_half_test[icent]->Clone(Form("%s%s", h_reco_total_half_test[icent]->GetName(), suffix)));
-      hs.h_truth_total_half_test[icent] = static_cast<TH1D*>(h_truth_total_half_test[icent]->Clone(Form("%s%s", h_truth_total_half_test[icent]->GetName(), suffix)));
-      hs.h_reco_matched_half_test[icent] = static_cast<TH1D*>(h_reco_matched_half_test[icent]->Clone(Form("%s%s", h_reco_matched_half_test[icent]->GetName(), suffix)));
-      hs.h_truth_matched_half_test[icent] = static_cast<TH1D*>(h_truth_matched_half_test[icent]->Clone(Form("%s%s", h_truth_matched_half_test[icent]->GetName(), suffix)));
-      hs.h_purity_half_test[icent] = static_cast<TH1D*>(h_purity_half_test[icent]->Clone(Form("%s%s", h_purity_half_test[icent]->GetName(), suffix)));
-      hs.h_efficiency_half_test[icent] = static_cast<TH1D*>(h_efficiency_half_test[icent]->Clone(Form("%s%s", h_efficiency_half_test[icent]->GetName(), suffix)));
-      hs.h_response_half_test[icent] = static_cast<TH2D*>(h_response_half_test[icent]->Clone(Form("%s%s", h_response_half_test[icent]->GetName(), suffix)));
-      hs.h_reco_total_sumw2_half_test[icent] = static_cast<TH1D*>(h_reco_total_sumw2_half_test[icent]->Clone(Form("%s%s", h_reco_total_sumw2_half_test[icent]->GetName(), suffix)));
-      hs.h_truth_total_sumw2_half_test[icent] = static_cast<TH1D*>(h_truth_total_sumw2_half_test[icent]->Clone(Form("%s%s", h_truth_total_sumw2_half_test[icent]->GetName(), suffix)));
+    for (int r = 0; r < kNR; ++r) {
+      for (int icent = 0; icent < kNSelections; ++icent) {
+        hs.h_reco_total_full[r][icent] = static_cast<TH1D*>(h_reco_total_full[r][icent]->Clone(Form("%s%s", h_reco_total_full[r][icent]->GetName(), suffix)));
+        hs.h_truth_total_full[r][icent] = static_cast<TH1D*>(h_truth_total_full[r][icent]->Clone(Form("%s%s", h_truth_total_full[r][icent]->GetName(), suffix)));
+        hs.h_reco_matched_full[r][icent] = static_cast<TH1D*>(h_reco_matched_full[r][icent]->Clone(Form("%s%s", h_reco_matched_full[r][icent]->GetName(), suffix)));
+        hs.h_truth_matched_full[r][icent] = static_cast<TH1D*>(h_truth_matched_full[r][icent]->Clone(Form("%s%s", h_truth_matched_full[r][icent]->GetName(), suffix)));
+        hs.h_purity_full[r][icent] = static_cast<TH1D*>(h_purity_full[r][icent]->Clone(Form("%s%s", h_purity_full[r][icent]->GetName(), suffix)));
+        hs.h_efficiency_full[r][icent] = static_cast<TH1D*>(h_efficiency_full[r][icent]->Clone(Form("%s%s", h_efficiency_full[r][icent]->GetName(), suffix)));
+        hs.h_response_full[r][icent] = static_cast<TH2D*>(h_response_full[r][icent]->Clone(Form("%s%s", h_response_full[r][icent]->GetName(), suffix)));
+        hs.h_reco_total_sumw2_full[r][icent] = static_cast<TH1D*>(h_reco_total_sumw2_full[r][icent]->Clone(Form("%s%s", h_reco_total_sumw2_full[r][icent]->GetName(), suffix)));
+        hs.h_truth_total_sumw2_full[r][icent] = static_cast<TH1D*>(h_truth_total_sumw2_full[r][icent]->Clone(Form("%s%s", h_truth_total_sumw2_full[r][icent]->GetName(), suffix)));
+        hs.h_reco_total_half_response[r][icent] = static_cast<TH1D*>(h_reco_total_half_response[r][icent]->Clone(Form("%s%s", h_reco_total_half_response[r][icent]->GetName(), suffix)));
+        hs.h_truth_total_half_response[r][icent] = static_cast<TH1D*>(h_truth_total_half_response[r][icent]->Clone(Form("%s%s", h_truth_total_half_response[r][icent]->GetName(), suffix)));
+        hs.h_reco_matched_half_response[r][icent] = static_cast<TH1D*>(h_reco_matched_half_response[r][icent]->Clone(Form("%s%s", h_reco_matched_half_response[r][icent]->GetName(), suffix)));
+        hs.h_truth_matched_half_response[r][icent] = static_cast<TH1D*>(h_truth_matched_half_response[r][icent]->Clone(Form("%s%s", h_truth_matched_half_response[r][icent]->GetName(), suffix)));
+        hs.h_purity_half_response[r][icent] = static_cast<TH1D*>(h_purity_half_response[r][icent]->Clone(Form("%s%s", h_purity_half_response[r][icent]->GetName(), suffix)));
+        hs.h_efficiency_half_response[r][icent] = static_cast<TH1D*>(h_efficiency_half_response[r][icent]->Clone(Form("%s%s", h_efficiency_half_response[r][icent]->GetName(), suffix)));
+        hs.h_response_half_response[r][icent] = static_cast<TH2D*>(h_response_half_response[r][icent]->Clone(Form("%s%s", h_response_half_response[r][icent]->GetName(), suffix)));
+        hs.h_reco_total_sumw2_half_response[r][icent] = static_cast<TH1D*>(h_reco_total_sumw2_half_response[r][icent]->Clone(Form("%s%s", h_reco_total_sumw2_half_response[r][icent]->GetName(), suffix)));
+        hs.h_truth_total_sumw2_half_response[r][icent] = static_cast<TH1D*>(h_truth_total_sumw2_half_response[r][icent]->Clone(Form("%s%s", h_truth_total_sumw2_half_response[r][icent]->GetName(), suffix)));
+        hs.h_reco_total_half_test[r][icent] = static_cast<TH1D*>(h_reco_total_half_test[r][icent]->Clone(Form("%s%s", h_reco_total_half_test[r][icent]->GetName(), suffix)));
+        hs.h_truth_total_half_test[r][icent] = static_cast<TH1D*>(h_truth_total_half_test[r][icent]->Clone(Form("%s%s", h_truth_total_half_test[r][icent]->GetName(), suffix)));
+        hs.h_reco_matched_half_test[r][icent] = static_cast<TH1D*>(h_reco_matched_half_test[r][icent]->Clone(Form("%s%s", h_reco_matched_half_test[r][icent]->GetName(), suffix)));
+        hs.h_truth_matched_half_test[r][icent] = static_cast<TH1D*>(h_truth_matched_half_test[r][icent]->Clone(Form("%s%s", h_truth_matched_half_test[r][icent]->GetName(), suffix)));
+        hs.h_purity_half_test[r][icent] = static_cast<TH1D*>(h_purity_half_test[r][icent]->Clone(Form("%s%s", h_purity_half_test[r][icent]->GetName(), suffix)));
+        hs.h_efficiency_half_test[r][icent] = static_cast<TH1D*>(h_efficiency_half_test[r][icent]->Clone(Form("%s%s", h_efficiency_half_test[r][icent]->GetName(), suffix)));
+        hs.h_response_half_test[r][icent] = static_cast<TH2D*>(h_response_half_test[r][icent]->Clone(Form("%s%s", h_response_half_test[r][icent]->GetName(), suffix)));
+        hs.h_reco_total_sumw2_half_test[r][icent] = static_cast<TH1D*>(h_reco_total_sumw2_half_test[r][icent]->Clone(Form("%s%s", h_reco_total_sumw2_half_test[r][icent]->GetName(), suffix)));
+        hs.h_truth_total_sumw2_half_test[r][icent] = static_cast<TH1D*>(h_truth_total_sumw2_half_test[r][icent]->Clone(Form("%s%s", h_truth_total_sumw2_half_test[r][icent]->GetName(), suffix)));
+      }
     }
     return hs;
   };
 
   auto reset_hist_set = [&](NominalHistSet& hs) {
-    for (int icent = 0; icent < kNSelections; ++icent) {
-      hs.h_reco_total_full[icent]->Reset();
-      hs.h_truth_total_full[icent]->Reset();
-      hs.h_reco_matched_full[icent]->Reset();
-      hs.h_truth_matched_full[icent]->Reset();
-      hs.h_purity_full[icent]->Reset();
-      hs.h_efficiency_full[icent]->Reset();
-      hs.h_response_full[icent]->Reset();
-      hs.h_reco_total_sumw2_full[icent]->Reset();
-      hs.h_truth_total_sumw2_full[icent]->Reset();
-      hs.h_reco_total_half_response[icent]->Reset();
-      hs.h_truth_total_half_response[icent]->Reset();
-      hs.h_reco_matched_half_response[icent]->Reset();
-      hs.h_truth_matched_half_response[icent]->Reset();
-      hs.h_purity_half_response[icent]->Reset();
-      hs.h_efficiency_half_response[icent]->Reset();
-      hs.h_response_half_response[icent]->Reset();
-      hs.h_reco_total_sumw2_half_response[icent]->Reset();
-      hs.h_truth_total_sumw2_half_response[icent]->Reset();
-      hs.h_reco_total_half_test[icent]->Reset();
-      hs.h_truth_total_half_test[icent]->Reset();
-      hs.h_reco_matched_half_test[icent]->Reset();
-      hs.h_truth_matched_half_test[icent]->Reset();
-      hs.h_purity_half_test[icent]->Reset();
-      hs.h_efficiency_half_test[icent]->Reset();
-      hs.h_response_half_test[icent]->Reset();
-      hs.h_reco_total_sumw2_half_test[icent]->Reset();
-      hs.h_truth_total_sumw2_half_test[icent]->Reset();
+    for (int r = 0; r < kNR; ++r) {
+      for (int icent = 0; icent < kNSelections; ++icent) {
+        hs.h_reco_total_full[r][icent]->Reset();
+        hs.h_truth_total_full[r][icent]->Reset();
+        hs.h_reco_matched_full[r][icent]->Reset();
+        hs.h_truth_matched_full[r][icent]->Reset();
+        hs.h_purity_full[r][icent]->Reset();
+        hs.h_efficiency_full[r][icent]->Reset();
+        hs.h_response_full[r][icent]->Reset();
+        hs.h_reco_total_sumw2_full[r][icent]->Reset();
+        hs.h_truth_total_sumw2_full[r][icent]->Reset();
+        hs.h_reco_total_half_response[r][icent]->Reset();
+        hs.h_truth_total_half_response[r][icent]->Reset();
+        hs.h_reco_matched_half_response[r][icent]->Reset();
+        hs.h_truth_matched_half_response[r][icent]->Reset();
+        hs.h_purity_half_response[r][icent]->Reset();
+        hs.h_efficiency_half_response[r][icent]->Reset();
+        hs.h_response_half_response[r][icent]->Reset();
+        hs.h_reco_total_sumw2_half_response[r][icent]->Reset();
+        hs.h_truth_total_sumw2_half_response[r][icent]->Reset();
+        hs.h_reco_total_half_test[r][icent]->Reset();
+        hs.h_truth_total_half_test[r][icent]->Reset();
+        hs.h_reco_matched_half_test[r][icent]->Reset();
+        hs.h_truth_matched_half_test[r][icent]->Reset();
+        hs.h_purity_half_test[r][icent]->Reset();
+        hs.h_efficiency_half_test[r][icent]->Reset();
+        hs.h_response_half_test[r][icent]->Reset();
+        hs.h_reco_total_sumw2_half_test[r][icent]->Reset();
+        hs.h_truth_total_sumw2_half_test[r][icent]->Reset();
+      }
     }
   };
 
   auto add_hist_set = [&](NominalHistSet& dest, const NominalHistSet& src) {
-    for (int icent = 0; icent < kNSelections; ++icent) {
-      dest.h_reco_total_full[icent]->Add(src.h_reco_total_full[icent]);
-      dest.h_truth_total_full[icent]->Add(src.h_truth_total_full[icent]);
-      dest.h_reco_matched_full[icent]->Add(src.h_reco_matched_full[icent]);
-      dest.h_truth_matched_full[icent]->Add(src.h_truth_matched_full[icent]);
-      dest.h_response_full[icent]->Add(src.h_response_full[icent]);
-      dest.h_reco_total_sumw2_full[icent]->Add(src.h_reco_total_sumw2_full[icent]);
-      dest.h_truth_total_sumw2_full[icent]->Add(src.h_truth_total_sumw2_full[icent]);
-      dest.h_reco_total_half_response[icent]->Add(src.h_reco_total_half_response[icent]);
-      dest.h_truth_total_half_response[icent]->Add(src.h_truth_total_half_response[icent]);
-      dest.h_reco_matched_half_response[icent]->Add(src.h_reco_matched_half_response[icent]);
-      dest.h_truth_matched_half_response[icent]->Add(src.h_truth_matched_half_response[icent]);
-      dest.h_response_half_response[icent]->Add(src.h_response_half_response[icent]);
-      dest.h_reco_total_sumw2_half_response[icent]->Add(src.h_reco_total_sumw2_half_response[icent]);
-      dest.h_truth_total_sumw2_half_response[icent]->Add(src.h_truth_total_sumw2_half_response[icent]);
-      dest.h_reco_total_half_test[icent]->Add(src.h_reco_total_half_test[icent]);
-      dest.h_truth_total_half_test[icent]->Add(src.h_truth_total_half_test[icent]);
-      dest.h_reco_matched_half_test[icent]->Add(src.h_reco_matched_half_test[icent]);
-      dest.h_truth_matched_half_test[icent]->Add(src.h_truth_matched_half_test[icent]);
-      dest.h_response_half_test[icent]->Add(src.h_response_half_test[icent]);
-      dest.h_reco_total_sumw2_half_test[icent]->Add(src.h_reco_total_sumw2_half_test[icent]);
-      dest.h_truth_total_sumw2_half_test[icent]->Add(src.h_truth_total_sumw2_half_test[icent]);
+    for (int r = 0; r < kNR; ++r) {
+      for (int icent = 0; icent < kNSelections; ++icent) {
+        dest.h_reco_total_full[r][icent]->Add(src.h_reco_total_full[r][icent]);
+        dest.h_truth_total_full[r][icent]->Add(src.h_truth_total_full[r][icent]);
+        dest.h_reco_matched_full[r][icent]->Add(src.h_reco_matched_full[r][icent]);
+        dest.h_truth_matched_full[r][icent]->Add(src.h_truth_matched_full[r][icent]);
+        dest.h_response_full[r][icent]->Add(src.h_response_full[r][icent]);
+        dest.h_reco_total_sumw2_full[r][icent]->Add(src.h_reco_total_sumw2_full[r][icent]);
+        dest.h_truth_total_sumw2_full[r][icent]->Add(src.h_truth_total_sumw2_full[r][icent]);
+        dest.h_reco_total_half_response[r][icent]->Add(src.h_reco_total_half_response[r][icent]);
+        dest.h_truth_total_half_response[r][icent]->Add(src.h_truth_total_half_response[r][icent]);
+        dest.h_reco_matched_half_response[r][icent]->Add(src.h_reco_matched_half_response[r][icent]);
+        dest.h_truth_matched_half_response[r][icent]->Add(src.h_truth_matched_half_response[r][icent]);
+        dest.h_response_half_response[r][icent]->Add(src.h_response_half_response[r][icent]);
+        dest.h_reco_total_sumw2_half_response[r][icent]->Add(src.h_reco_total_sumw2_half_response[r][icent]);
+        dest.h_truth_total_sumw2_half_response[r][icent]->Add(src.h_truth_total_sumw2_half_response[r][icent]);
+        dest.h_reco_total_half_test[r][icent]->Add(src.h_reco_total_half_test[r][icent]);
+        dest.h_truth_total_half_test[r][icent]->Add(src.h_truth_total_half_test[r][icent]);
+        dest.h_reco_matched_half_test[r][icent]->Add(src.h_reco_matched_half_test[r][icent]);
+        dest.h_truth_matched_half_test[r][icent]->Add(src.h_truth_matched_half_test[r][icent]);
+        dest.h_response_half_test[r][icent]->Add(src.h_response_half_test[r][icent]);
+        dest.h_reco_total_sumw2_half_test[r][icent]->Add(src.h_reco_total_sumw2_half_test[r][icent]);
+        dest.h_truth_total_sumw2_half_test[r][icent]->Add(src.h_truth_total_sumw2_half_test[r][icent]);
+      }
     }
   };
 
   auto write_hist_set = [&](TFile* fout_partial, const NominalHistSet& hs) {
     fout_partial->cd();
-    for (int icent = 0; icent < kNSelections; ++icent) {
-      hs.h_reco_total_full[icent]->Write(h_reco_total_full[icent]->GetName());
-      hs.h_truth_total_full[icent]->Write(h_truth_total_full[icent]->GetName());
-      hs.h_reco_matched_full[icent]->Write(h_reco_matched_full[icent]->GetName());
-      hs.h_truth_matched_full[icent]->Write(h_truth_matched_full[icent]->GetName());
-      hs.h_purity_full[icent]->Write(h_purity_full[icent]->GetName());
-      hs.h_efficiency_full[icent]->Write(h_efficiency_full[icent]->GetName());
-      hs.h_response_full[icent]->Write(h_response_full[icent]->GetName());
-      hs.h_reco_total_sumw2_full[icent]->Write(h_reco_total_sumw2_full[icent]->GetName());
-      hs.h_truth_total_sumw2_full[icent]->Write(h_truth_total_sumw2_full[icent]->GetName());
-      hs.h_reco_total_half_response[icent]->Write(h_reco_total_half_response[icent]->GetName());
-      hs.h_truth_total_half_response[icent]->Write(h_truth_total_half_response[icent]->GetName());
-      hs.h_reco_matched_half_response[icent]->Write(h_reco_matched_half_response[icent]->GetName());
-      hs.h_truth_matched_half_response[icent]->Write(h_truth_matched_half_response[icent]->GetName());
-      hs.h_purity_half_response[icent]->Write(h_purity_half_response[icent]->GetName());
-      hs.h_efficiency_half_response[icent]->Write(h_efficiency_half_response[icent]->GetName());
-      hs.h_response_half_response[icent]->Write(h_response_half_response[icent]->GetName());
-      hs.h_reco_total_sumw2_half_response[icent]->Write(h_reco_total_sumw2_half_response[icent]->GetName());
-      hs.h_truth_total_sumw2_half_response[icent]->Write(h_truth_total_sumw2_half_response[icent]->GetName());
-      hs.h_reco_total_half_test[icent]->Write(h_reco_total_half_test[icent]->GetName());
-      hs.h_truth_total_half_test[icent]->Write(h_truth_total_half_test[icent]->GetName());
-      hs.h_reco_matched_half_test[icent]->Write(h_reco_matched_half_test[icent]->GetName());
-      hs.h_truth_matched_half_test[icent]->Write(h_truth_matched_half_test[icent]->GetName());
-      hs.h_purity_half_test[icent]->Write(h_purity_half_test[icent]->GetName());
-      hs.h_efficiency_half_test[icent]->Write(h_efficiency_half_test[icent]->GetName());
-      hs.h_response_half_test[icent]->Write(h_response_half_test[icent]->GetName());
-      hs.h_reco_total_sumw2_half_test[icent]->Write(h_reco_total_sumw2_half_test[icent]->GetName());
-      hs.h_truth_total_sumw2_half_test[icent]->Write(h_truth_total_sumw2_half_test[icent]->GetName());
+    for (int r = 0; r < kNR; ++r) {
+      for (int icent = 0; icent < kNSelections; ++icent) {
+        hs.h_reco_total_full[r][icent]->Write(h_reco_total_full[r][icent]->GetName());
+        hs.h_truth_total_full[r][icent]->Write(h_truth_total_full[r][icent]->GetName());
+        hs.h_reco_matched_full[r][icent]->Write(h_reco_matched_full[r][icent]->GetName());
+        hs.h_truth_matched_full[r][icent]->Write(h_truth_matched_full[r][icent]->GetName());
+        hs.h_purity_full[r][icent]->Write(h_purity_full[r][icent]->GetName());
+        hs.h_efficiency_full[r][icent]->Write(h_efficiency_full[r][icent]->GetName());
+        hs.h_response_full[r][icent]->Write(h_response_full[r][icent]->GetName());
+        hs.h_reco_total_sumw2_full[r][icent]->Write(h_reco_total_sumw2_full[r][icent]->GetName());
+        hs.h_truth_total_sumw2_full[r][icent]->Write(h_truth_total_sumw2_full[r][icent]->GetName());
+        hs.h_reco_total_half_response[r][icent]->Write(h_reco_total_half_response[r][icent]->GetName());
+        hs.h_truth_total_half_response[r][icent]->Write(h_truth_total_half_response[r][icent]->GetName());
+        hs.h_reco_matched_half_response[r][icent]->Write(h_reco_matched_half_response[r][icent]->GetName());
+        hs.h_truth_matched_half_response[r][icent]->Write(h_truth_matched_half_response[r][icent]->GetName());
+        hs.h_purity_half_response[r][icent]->Write(h_purity_half_response[r][icent]->GetName());
+        hs.h_efficiency_half_response[r][icent]->Write(h_efficiency_half_response[r][icent]->GetName());
+        hs.h_response_half_response[r][icent]->Write(h_response_half_response[r][icent]->GetName());
+        hs.h_reco_total_sumw2_half_response[r][icent]->Write(h_reco_total_sumw2_half_response[r][icent]->GetName());
+        hs.h_truth_total_sumw2_half_response[r][icent]->Write(h_truth_total_sumw2_half_response[r][icent]->GetName());
+        hs.h_reco_total_half_test[r][icent]->Write(h_reco_total_half_test[r][icent]->GetName());
+        hs.h_truth_total_half_test[r][icent]->Write(h_truth_total_half_test[r][icent]->GetName());
+        hs.h_reco_matched_half_test[r][icent]->Write(h_reco_matched_half_test[r][icent]->GetName());
+        hs.h_truth_matched_half_test[r][icent]->Write(h_truth_matched_half_test[r][icent]->GetName());
+        hs.h_purity_half_test[r][icent]->Write(h_purity_half_test[r][icent]->GetName());
+        hs.h_efficiency_half_test[r][icent]->Write(h_efficiency_half_test[r][icent]->GetName());
+        hs.h_response_half_test[r][icent]->Write(h_response_half_test[r][icent]->GetName());
+        hs.h_reco_total_sumw2_half_test[r][icent]->Write(h_reco_total_sumw2_half_test[r][icent]->GetName());
+        hs.h_truth_total_sumw2_half_test[r][icent]->Write(h_truth_total_sumw2_half_test[r][icent]->GetName());
+      }
     }
   };
 
   auto read_hist_set = [&](TFile* fin_partial, NominalHistSet& hs) -> bool {
-    for (int icent = 0; icent < kNSelections; ++icent) {
-      auto fetch_h1 = [&](TH1D*& target, const char* name) -> bool {
-        TH1D* h = static_cast<TH1D*>(fin_partial->Get(name));
-        if (!h) return false;
-        target = static_cast<TH1D*>(h->Clone(Form("%s_read", name)));
-        target->SetDirectory(nullptr);
-        return true;
-      };
-      auto fetch_h2 = [&](TH2D*& target, const char* name) -> bool {
-        TH2D* h = static_cast<TH2D*>(fin_partial->Get(name));
-        if (!h) return false;
-        target = static_cast<TH2D*>(h->Clone(Form("%s_read", name)));
-        target->SetDirectory(nullptr);
-        return true;
-      };
-      if (!(fetch_h1(hs.h_reco_total_full[icent], h_reco_total_full[icent]->GetName()) &&
-            fetch_h1(hs.h_truth_total_full[icent], h_truth_total_full[icent]->GetName()) &&
-            fetch_h1(hs.h_reco_matched_full[icent], h_reco_matched_full[icent]->GetName()) &&
-            fetch_h1(hs.h_truth_matched_full[icent], h_truth_matched_full[icent]->GetName()) &&
-            fetch_h1(hs.h_purity_full[icent], h_purity_full[icent]->GetName()) &&
-            fetch_h1(hs.h_efficiency_full[icent], h_efficiency_full[icent]->GetName()) &&
-            fetch_h2(hs.h_response_full[icent], h_response_full[icent]->GetName()) &&
-            fetch_h1(hs.h_reco_total_sumw2_full[icent], h_reco_total_sumw2_full[icent]->GetName()) &&
-            fetch_h1(hs.h_truth_total_sumw2_full[icent], h_truth_total_sumw2_full[icent]->GetName()) &&
-            fetch_h1(hs.h_reco_total_half_response[icent], h_reco_total_half_response[icent]->GetName()) &&
-            fetch_h1(hs.h_truth_total_half_response[icent], h_truth_total_half_response[icent]->GetName()) &&
-            fetch_h1(hs.h_reco_matched_half_response[icent], h_reco_matched_half_response[icent]->GetName()) &&
-            fetch_h1(hs.h_truth_matched_half_response[icent], h_truth_matched_half_response[icent]->GetName()) &&
-            fetch_h1(hs.h_purity_half_response[icent], h_purity_half_response[icent]->GetName()) &&
-            fetch_h1(hs.h_efficiency_half_response[icent], h_efficiency_half_response[icent]->GetName()) &&
-            fetch_h2(hs.h_response_half_response[icent], h_response_half_response[icent]->GetName()) &&
-            fetch_h1(hs.h_reco_total_sumw2_half_response[icent], h_reco_total_sumw2_half_response[icent]->GetName()) &&
-            fetch_h1(hs.h_truth_total_sumw2_half_response[icent], h_truth_total_sumw2_half_response[icent]->GetName()) &&
-            fetch_h1(hs.h_reco_total_half_test[icent], h_reco_total_half_test[icent]->GetName()) &&
-            fetch_h1(hs.h_truth_total_half_test[icent], h_truth_total_half_test[icent]->GetName()) &&
-            fetch_h1(hs.h_reco_matched_half_test[icent], h_reco_matched_half_test[icent]->GetName()) &&
-            fetch_h1(hs.h_truth_matched_half_test[icent], h_truth_matched_half_test[icent]->GetName()) &&
-            fetch_h1(hs.h_purity_half_test[icent], h_purity_half_test[icent]->GetName()) &&
-            fetch_h1(hs.h_efficiency_half_test[icent], h_efficiency_half_test[icent]->GetName()) &&
-            fetch_h2(hs.h_response_half_test[icent], h_response_half_test[icent]->GetName()) &&
-            fetch_h1(hs.h_reco_total_sumw2_half_test[icent], h_reco_total_sumw2_half_test[icent]->GetName()) &&
-            fetch_h1(hs.h_truth_total_sumw2_half_test[icent], h_truth_total_sumw2_half_test[icent]->GetName()))) {
-        return false;
+    for (int r = 0; r < kNR; ++r) {
+      for (int icent = 0; icent < kNSelections; ++icent) {
+        auto fetch_h1 = [&](TH1D*& target, const char* name) -> bool {
+          TH1D* h = static_cast<TH1D*>(fin_partial->Get(name));
+          if (!h) return false;
+          target = static_cast<TH1D*>(h->Clone(Form("%s_read", name)));
+          target->SetDirectory(nullptr);
+          return true;
+        };
+        auto fetch_h2 = [&](TH2D*& target, const char* name) -> bool {
+          TH2D* h = static_cast<TH2D*>(fin_partial->Get(name));
+          if (!h) return false;
+          target = static_cast<TH2D*>(h->Clone(Form("%s_read", name)));
+          target->SetDirectory(nullptr);
+          return true;
+        };
+        if (!(fetch_h1(hs.h_reco_total_full[r][icent], h_reco_total_full[r][icent]->GetName()) &&
+              fetch_h1(hs.h_truth_total_full[r][icent], h_truth_total_full[r][icent]->GetName()) &&
+              fetch_h1(hs.h_reco_matched_full[r][icent], h_reco_matched_full[r][icent]->GetName()) &&
+              fetch_h1(hs.h_truth_matched_full[r][icent], h_truth_matched_full[r][icent]->GetName()) &&
+              fetch_h1(hs.h_purity_full[r][icent], h_purity_full[r][icent]->GetName()) &&
+              fetch_h1(hs.h_efficiency_full[r][icent], h_efficiency_full[r][icent]->GetName()) &&
+              fetch_h2(hs.h_response_full[r][icent], h_response_full[r][icent]->GetName()) &&
+              fetch_h1(hs.h_reco_total_sumw2_full[r][icent], h_reco_total_sumw2_full[r][icent]->GetName()) &&
+              fetch_h1(hs.h_truth_total_sumw2_full[r][icent], h_truth_total_sumw2_full[r][icent]->GetName()) &&
+              fetch_h1(hs.h_reco_total_half_response[r][icent], h_reco_total_half_response[r][icent]->GetName()) &&
+              fetch_h1(hs.h_truth_total_half_response[r][icent], h_truth_total_half_response[r][icent]->GetName()) &&
+              fetch_h1(hs.h_reco_matched_half_response[r][icent], h_reco_matched_half_response[r][icent]->GetName()) &&
+              fetch_h1(hs.h_truth_matched_half_response[r][icent], h_truth_matched_half_response[r][icent]->GetName()) &&
+              fetch_h1(hs.h_purity_half_response[r][icent], h_purity_half_response[r][icent]->GetName()) &&
+              fetch_h1(hs.h_efficiency_half_response[r][icent], h_efficiency_half_response[r][icent]->GetName()) &&
+              fetch_h2(hs.h_response_half_response[r][icent], h_response_half_response[r][icent]->GetName()) &&
+              fetch_h1(hs.h_reco_total_sumw2_half_response[r][icent], h_reco_total_sumw2_half_response[r][icent]->GetName()) &&
+              fetch_h1(hs.h_truth_total_sumw2_half_response[r][icent], h_truth_total_sumw2_half_response[r][icent]->GetName()) &&
+              fetch_h1(hs.h_reco_total_half_test[r][icent], h_reco_total_half_test[r][icent]->GetName()) &&
+              fetch_h1(hs.h_truth_total_half_test[r][icent], h_truth_total_half_test[r][icent]->GetName()) &&
+              fetch_h1(hs.h_reco_matched_half_test[r][icent], h_reco_matched_half_test[r][icent]->GetName()) &&
+              fetch_h1(hs.h_truth_matched_half_test[r][icent], h_truth_matched_half_test[r][icent]->GetName()) &&
+              fetch_h1(hs.h_purity_half_test[r][icent], h_purity_half_test[r][icent]->GetName()) &&
+              fetch_h1(hs.h_efficiency_half_test[r][icent], h_efficiency_half_test[r][icent]->GetName()) &&
+              fetch_h2(hs.h_response_half_test[r][icent], h_response_half_test[r][icent]->GetName()) &&
+              fetch_h1(hs.h_reco_total_sumw2_half_test[r][icent], h_reco_total_sumw2_half_test[r][icent]->GetName()) &&
+              fetch_h1(hs.h_truth_total_sumw2_half_test[r][icent], h_truth_total_sumw2_half_test[r][icent]->GetName()))) {
+          return false;
+        }
       }
     }
     return true;
   };
+
+  TH1D* h_jer[kNR] = {nullptr};
+  for (int r = 0; r < kNR; ++r) {
+    h_jer[r] = load_jer_lookup_r(kJetRSuffix[r], "../../JER/jer_lookup.root");
+    if (!h_jer[r]) {
+      std::cerr << "makeunfolding_mbdeff: failed to load JER lookup for " << kJetRSuffix[r] << std::endl;
+      return;
+    }
+  }
 
   auto run_range = [&](const Long64_t start, const Long64_t end,
                        NominalHistSet& hs) -> bool {
@@ -470,219 +520,245 @@ void makeunfolding_mbdeff(int nworkers = 32,
       fmc->Close();
       return false;
     }
-    Float_t jet_reco_e_local[kMaxJetTreeBranch] = {0.};
-    Float_t jet_reco_pt_calib_smeared[kMaxJetTreeBranch] = {0.};
+    Float_t jet_reco_e_local[kNR][kMaxJetTreeBranch] = {{0.}};
+    Float_t jet_reco_pt_calib_smeared[kNR][kMaxJetTreeBranch] = {{0.}};
     tree->SetBranchStatus("*", 0);
     tree->SetBranchStatus("vz", 1);
     tree->SetBranchStatus("mbd_charge_sum", 1);
+    tree->SetBranchStatus("centbin", 1);
     tree->SetBranchStatus("mbd_nhits_south", 1);
     tree->SetBranchStatus("mbd_nhits_north", 1);
     tree->SetBranchStatus("totalcalo_et", 1);
     tree->SetBranchStatus("weight", 1);
-    tree->SetBranchStatus("nJetsReco", 1);
-    tree->SetBranchStatus("jet_reco_e", 1);
-    tree->SetBranchStatus("jet_reco_pt_calib", 1);
-    tree->SetBranchStatus("jet_reco_eta", 1);
-    tree->SetBranchStatus("jet_reco_phi", 1);
-    tree->SetBranchStatus("nJetsTruth", 1);
-    tree->SetBranchStatus("jet_truth_pt", 1);
-    tree->SetBranchStatus("jet_truth_eta", 1);
-    tree->SetBranchStatus("jet_truth_phi", 1);
     tree->SetBranchStatus("isdijet", 1);
+    for (int r = 0; r < kNR; ++r) {
+      const char* rs = kJetRSuffix[r];
+      tree->SetBranchStatus(Form("nJetsReco_%s", rs), 1);
+      tree->SetBranchStatus(Form("jet_reco_%s_e", rs), 1);
+      tree->SetBranchStatus(Form("jet_reco_%s_pt_calib", rs), 1);
+      tree->SetBranchStatus(Form("jet_reco_%s_eta", rs), 1);
+      tree->SetBranchStatus(Form("jet_reco_%s_phi", rs), 1);
+      tree->SetBranchStatus(Form("nJetsTruth_%s", rs), 1);
+      tree->SetBranchStatus(Form("jet_truth_%s_pt", rs), 1);
+      tree->SetBranchStatus(Form("jet_truth_%s_eta", rs), 1);
+      tree->SetBranchStatus(Form("jet_truth_%s_phi", rs), 1);
+      if (applyEmcalFracCut || applyEmcalFracCutNoUpper) {
+        tree->SetBranchStatus(Form("jetfrac_%s_emcal", rs), 1);
+        tree->SetBranchAddress(Form("jetfrac_%s_emcal", rs), jetfrac_emcal[r]);
+      }
+    }
 
     tree->SetBranchAddress("vz", &vz);
     tree->SetBranchAddress("mbd_charge_sum", &mbd_charge_sum);
+    tree->SetBranchAddress("centbin", &centbin);
     tree->SetBranchAddress("mbd_nhits_south", &mbd_nhits_south);
     tree->SetBranchAddress("mbd_nhits_north", &mbd_nhits_north);
     tree->SetBranchAddress("totalcalo_et", &totalcalo_et);
     tree->SetBranchAddress("weight", &weight);
-    tree->SetBranchAddress("nJetsReco", &nJetsReco);
-    tree->SetBranchAddress("jet_reco_e", jet_reco_e_local);
-    tree->SetBranchAddress("jet_reco_pt_calib", jet_reco_pt_calib);
-    tree->SetBranchAddress("jet_reco_eta", jet_reco_eta);
-    tree->SetBranchAddress("jet_reco_phi", jet_reco_phi);
-    tree->SetBranchAddress("nJetsTruth", &nJetsTruth);
-    tree->SetBranchAddress("jet_truth_pt", jet_truth_pt);
-    tree->SetBranchAddress("jet_truth_eta", jet_truth_eta);
-    tree->SetBranchAddress("jet_truth_phi", jet_truth_phi);
-    tree->SetBranchAddress("isdijet", &isdijet);
+    tree->SetBranchAddress("isdijet", isdijet);
+    for (int r = 0; r < kNR; ++r) {
+      const char* rs = kJetRSuffix[r];
+      tree->SetBranchAddress(Form("nJetsReco_%s", rs),        &nJetsReco[r]);
+      tree->SetBranchAddress(Form("jet_reco_%s_e", rs),        jet_reco_e_local[r]);
+      tree->SetBranchAddress(Form("jet_reco_%s_pt_calib", rs), jet_reco_pt_calib[r]);
+      tree->SetBranchAddress(Form("jet_reco_%s_eta", rs),      jet_reco_eta[r]);
+      tree->SetBranchAddress(Form("jet_reco_%s_phi", rs),      jet_reco_phi[r]);
+      tree->SetBranchAddress(Form("nJetsTruth_%s", rs),       &nJetsTruth[r]);
+      tree->SetBranchAddress(Form("jet_truth_%s_pt", rs),      jet_truth_pt[r]);
+      tree->SetBranchAddress(Form("jet_truth_%s_eta", rs),     jet_truth_eta[r]);
+      tree->SetBranchAddress(Form("jet_truth_%s_phi", rs),     jet_truth_phi[r]);
+    }
 
     for (Long64_t i = start; i < end; ++i) {
       tree->GetEntry(i);
-      jer_smear_event(nJetsReco, jet_reco_pt_calib, jet_reco_eta, jet_reco_phi,
-                      nJetsTruth, jet_truth_pt, jet_truth_eta, jet_truth_phi,
-                      h_jer, jet_reco_pt_calib_smeared);
+      for (int r = 0; r < kNR; ++r) {
+        jer_smear_event(nJetsReco[r], jet_reco_pt_calib[r], jet_reco_eta[r], jet_reco_phi[r],
+                        nJetsTruth[r], jet_truth_pt[r], jet_truth_eta[r], jet_truth_phi[r],
+                        h_jer[r], jet_reco_pt_calib_smeared[r]);
+      }
 
       if (!PassAnalysisEventCut(vz,mbd_nhits_south,mbd_nhits_north,mbd_charge_sum)) continue;
 
-      const double w_event = weight * get_hist_weight(h_vz_ratio, vz) * get_hist_weight(h_mbd_ratio, mbd_charge_sum * GetMbdChargeSumScaleMC());
+      const double w_event = weight
+                             * get_hist_weight(h_vz_ratio, vz)
+                             * get_hist_weight(h_mbd_ratio, centbin + 0.5);
       if (w_event <= 0.0) continue;
 
-      const int centbin_mc = FindCentBinMC(mbd_charge_sum);
+      const int centbin_mc = FindCentBinMC(centbin);
       std::vector<int> cats = {0};
       if (centbin_mc >= 0) cats.push_back(centbin_mc + 1);
 
-      std::vector<int> reco_ok;
-      reco_ok.reserve(nJetsReco);
-      for (int ireco = 0; ireco < nJetsReco; ++ireco) {
-        if(jet_reco_e_local[ireco] < 0) continue;
-        if (std::abs(jet_reco_eta[ireco]) >= jet_eta_cut) continue;
-        if (jet_reco_pt_calib_smeared[ireco] < ptbinjet_calib_jettrig[0]) continue;
-        if (jet_reco_pt_calib_smeared[ireco] >= ptbinjet_calib_jettrig[n_ptbinjet_jettrig_calib]) continue;
-        reco_ok.push_back(ireco);
-      }
-
-      std::vector<int> truth_matchable;
-      truth_matchable.reserve(nJetsTruth);
-      std::vector<int> truth_fiducial;
-      truth_fiducial.reserve(nJetsTruth);
-      for (int itruth = 0; itruth < nJetsTruth; ++itruth) {
-        if (jet_truth_pt[itruth] < ptbinjet_truth[0]) continue;
-        if (jet_truth_pt[itruth] >= ptbinjet_truth[n_ptbinjet_truth]) continue;
-        truth_matchable.push_back(itruth);
-        if (std::abs(jet_truth_eta[itruth]) >= jet_eta_cut) continue;
-        truth_fiducial.push_back(itruth);
-      }
-
-      std::vector<MatchPair> pairs;
-      pairs.reserve(reco_ok.size() * truth_matchable.size());
-      for (int ireco : reco_ok) {
-        for (int itruth : truth_matchable) {
-          double dphi = jet_reco_phi[ireco] - jet_truth_phi[itruth];
-          while (dphi > M_PI) dphi -= 2.0 * M_PI;
-          while (dphi < -M_PI) dphi += 2.0 * M_PI;
-          const double deta = jet_reco_eta[ireco] - jet_truth_eta[itruth];
-          const double dr = std::sqrt(dphi * dphi + deta * deta);
-          if (dr >= kMatchDR) continue;
-          pairs.push_back({ireco, itruth, static_cast<float>(dr)});
-        }
-      }
-      std::sort(pairs.begin(), pairs.end(), [](const MatchPair& a, const MatchPair& b) { return a.dr < b.dr; });
-
-      std::vector<bool> reco_used(nJetsReco, false);
-      std::vector<bool> truth_used(nJetsTruth, false);
-      std::vector<MatchPair> selected_pairs;
-      selected_pairs.reserve(std::min(reco_ok.size(), truth_matchable.size()));
-      std::vector<double> reco_truth_prior_weight[kNSelections];
-      for (int icent = 0; icent < kNSelections; ++icent) {
-        reco_truth_prior_weight[icent].assign(nJetsReco, 1.0);
-      }
       const bool use_half_response = (i % 2 == 0);
 
-      for (const MatchPair& pair : pairs) {
-        if (reco_used[pair.ireco] || truth_used[pair.itruth]) continue;
-        reco_used[pair.ireco] = true;
-        truth_used[pair.itruth] = true;
-        selected_pairs.push_back(pair);
-        for (int icent : cats) {
-          reco_truth_prior_weight[icent][pair.ireco] = get_fit_weight(f_prior_weight[icent], jet_truth_pt[pair.itruth]);
+      for (int r = 0; r < kNR; ++r) {
+        const bool IsDijet = isdijet[r];
+
+        std::vector<int> reco_ok;
+        reco_ok.reserve(nJetsReco[r]);
+        for (int ireco = 0; ireco < nJetsReco[r]; ++ireco) {
+          if(applyDijetCut && !IsDijet) continue;
+          if(jet_reco_e_local[r][ireco] < 0) continue;
+          if (std::abs(jet_reco_eta[r][ireco]) >= jet_eta_cut_r[r]) continue;
+          if (jet_reco_pt_calib_smeared[r][ireco] < ptbinjet_calib_jettrig[0]) continue;
+          if (jet_reco_pt_calib_smeared[r][ireco] >= ptbinjet_calib_jettrig[n_ptbinjet_jettrig_calib]) continue;
+          if (applyEmcalFracCut && !PassJetEmcalMinFractionCut(jetfrac_emcal[r][ireco])) continue;
+          if (applyEmcalFracCutNoUpper && !PassJetEmcalMinOnlyCut(jetfrac_emcal[r][ireco])) continue;
+          reco_ok.push_back(ireco);
         }
-      }
 
-      std::vector<MatchPair> aux_pairs;
-      aux_pairs.reserve(reco_ok.size() * truth_matchable.size());
-      for (int ireco : reco_ok) {
-        if (reco_used[ireco]) continue;
-        for (int itruth : truth_matchable) {
-          if (truth_used[itruth]) continue;
-          double dphi = jet_reco_phi[ireco] - jet_truth_phi[itruth];
-          while (dphi > M_PI) dphi -= 2.0 * M_PI;
-          while (dphi < -M_PI) dphi += 2.0 * M_PI;
-          const double deta = jet_reco_eta[ireco] - jet_truth_eta[itruth];
-          const double dr = std::sqrt(dphi * dphi + deta * deta);
-          if (dr >= kMatchDR) continue;
-          aux_pairs.push_back({ireco, itruth, static_cast<float>(dr)});
+        std::vector<int> truth_matchable;
+        truth_matchable.reserve(nJetsTruth[r]);
+        std::vector<int> truth_fiducial;
+        truth_fiducial.reserve(nJetsTruth[r]);
+        for (int itruth = 0; itruth < nJetsTruth[r]; ++itruth) {
+          if (jet_truth_pt[r][itruth] < ptbinjet_truth[0]) continue;
+          if (jet_truth_pt[r][itruth] >= ptbinjet_truth[n_ptbinjet_truth]) continue;
+          truth_matchable.push_back(itruth);
+          if (std::abs(jet_truth_eta[r][itruth]) >= jet_eta_cut_r[r]) continue;
+          truth_fiducial.push_back(itruth);
         }
-      }
-      std::sort(aux_pairs.begin(), aux_pairs.end(), [](const MatchPair& a, const MatchPair& b) { return a.dr < b.dr; });
 
-      std::vector<bool> reco_aux_used(nJetsReco, false);
-      std::vector<bool> truth_aux_used = truth_used;
-      for (const MatchPair& pair : aux_pairs) {
-        if (reco_used[pair.ireco] || reco_aux_used[pair.ireco] || truth_aux_used[pair.itruth]) continue;
-        reco_aux_used[pair.ireco] = true;
-        truth_aux_used[pair.itruth] = true;
-        for (int icent : cats) {
-          reco_truth_prior_weight[icent][pair.ireco] = get_fit_weight(f_prior_weight[icent], jet_truth_pt[pair.itruth]);
-        }
-      }
-
-      std::vector<bool> reco_fiducial_matched(nJetsReco, false);
-      std::vector<bool> truth_fiducial_matched(nJetsTruth, false);
-      for (const MatchPair& pair : selected_pairs) {
-        if (std::abs(jet_truth_eta[pair.itruth]) >= jet_eta_cut) continue;
-        reco_fiducial_matched[pair.ireco] = true;
-        truth_fiducial_matched[pair.itruth] = true;
-
-        const double reco_pt = jet_reco_pt_calib_smeared[pair.ireco];
-        const double truth_pt = jet_truth_pt[pair.itruth];
-
-        for (int icent : cats) {
-          const double w_prior = get_fit_weight(f_prior_weight[icent], truth_pt);
-          const double w = w_event * w_prior;
-
-          const double w_r    = w_event * 1.0 * reco_truth_prior_weight[icent][pair.ireco];
-          const double w_resp = w * 1.0;
-
-          hs.h_reco_total_full[icent]->Fill(reco_pt, w_r);
-          hs.h_reco_total_sumw2_full[icent]->Fill(reco_pt, w_r * w_r);
-          hs.h_reco_matched_full[icent]->Fill(reco_pt, w_r);
-          hs.h_response_full[icent]->Fill(reco_pt, truth_pt, w_resp);
-          hs.h_truth_total_full[icent]->Fill(truth_pt, w);
-          hs.h_truth_total_sumw2_full[icent]->Fill(truth_pt, w * w);
-          hs.h_truth_matched_full[icent]->Fill(truth_pt, w);
-
-          if (use_half_response) {
-            hs.h_reco_total_half_response[icent]->Fill(reco_pt, w_r);
-            hs.h_reco_total_sumw2_half_response[icent]->Fill(reco_pt, w_r * w_r);
-            hs.h_reco_matched_half_response[icent]->Fill(reco_pt, w_r);
-            hs.h_response_half_response[icent]->Fill(reco_pt, truth_pt, w_resp);
-            hs.h_truth_total_half_response[icent]->Fill(truth_pt, w);
-            hs.h_truth_total_sumw2_half_response[icent]->Fill(truth_pt, w * w);
-            hs.h_truth_matched_half_response[icent]->Fill(truth_pt, w);
-          } else {
-            hs.h_reco_total_half_test[icent]->Fill(reco_pt, w_r);
-            hs.h_reco_total_sumw2_half_test[icent]->Fill(reco_pt, w_r * w_r);
-            hs.h_reco_matched_half_test[icent]->Fill(reco_pt, w_r);
-            hs.h_response_half_test[icent]->Fill(reco_pt, truth_pt, w_resp);
-            hs.h_truth_total_half_test[icent]->Fill(truth_pt, w);
-            hs.h_truth_total_sumw2_half_test[icent]->Fill(truth_pt, w * w);
-            hs.h_truth_matched_half_test[icent]->Fill(truth_pt, w);
+        std::vector<MatchPair> pairs;
+        pairs.reserve(reco_ok.size() * truth_matchable.size());
+        for (int ireco : reco_ok) {
+          for (int itruth : truth_matchable) {
+            double dphi = jet_reco_phi[r][ireco] - jet_truth_phi[r][itruth];
+            while (dphi > M_PI) dphi -= 2.0 * M_PI;
+            while (dphi < -M_PI) dphi += 2.0 * M_PI;
+            const double deta = jet_reco_eta[r][ireco] - jet_truth_eta[r][itruth];
+            const double dr = std::sqrt(dphi * dphi + deta * deta);
+            if (dr >= kMatchDR) continue;
+            pairs.push_back({ireco, itruth, static_cast<float>(dr)});
           }
         }
-      }
+        std::sort(pairs.begin(), pairs.end(), [](const MatchPair& a, const MatchPair& b) { return a.dr < b.dr; });
 
-      for (int ireco : reco_ok) {
-        if (reco_fiducial_matched[ireco]) continue;
-        const double reco_pt = jet_reco_pt_calib_smeared[ireco];
-        for (int icent : cats) {
-          const double w_r = w_event * 1.0 * reco_truth_prior_weight[icent][ireco];
-          hs.h_reco_total_full[icent]->Fill(reco_pt, w_r);
-          hs.h_reco_total_sumw2_full[icent]->Fill(reco_pt, w_r * w_r);
-          if (use_half_response) {
-            hs.h_reco_total_half_response[icent]->Fill(reco_pt, w_r);
-            hs.h_reco_total_sumw2_half_response[icent]->Fill(reco_pt, w_r * w_r);
-          } else {
-            hs.h_reco_total_half_test[icent]->Fill(reco_pt, w_r);
-            hs.h_reco_total_sumw2_half_test[icent]->Fill(reco_pt, w_r * w_r);
+        std::vector<bool> reco_used(nJetsReco[r], false);
+        std::vector<bool> truth_used(nJetsTruth[r], false);
+        std::vector<MatchPair> selected_pairs;
+        selected_pairs.reserve(std::min(reco_ok.size(), truth_matchable.size()));
+        std::vector<double> reco_truth_prior_weight[kNSelections];
+        for (int icent = 0; icent < kNSelections; ++icent) {
+          reco_truth_prior_weight[icent].assign(nJetsReco[r], 1.0);
+        }
+
+        for (const MatchPair& pair : pairs) {
+          if (reco_used[pair.ireco] || truth_used[pair.itruth]) continue;
+          reco_used[pair.ireco] = true;
+          truth_used[pair.itruth] = true;
+          selected_pairs.push_back(pair);
+          for (int icent : cats) {
+            reco_truth_prior_weight[icent][pair.ireco] = get_fit_weight(f_prior_weight[r][icent], jet_truth_pt[r][pair.itruth]);
           }
         }
-      }
 
-      for (int itruth : truth_fiducial) {
-        if (truth_fiducial_matched[itruth]) continue;
-        const double truth_pt = jet_truth_pt[itruth];
-        for (int icent : cats) {
-          const double w_prior = get_fit_weight(f_prior_weight[icent], truth_pt);
-          const double w = w_event * w_prior;
-          hs.h_truth_total_full[icent]->Fill(truth_pt, w);
-          hs.h_truth_total_sumw2_full[icent]->Fill(truth_pt, w * w);
-          if (use_half_response) {
-            hs.h_truth_total_half_response[icent]->Fill(truth_pt, w);
-            hs.h_truth_total_sumw2_half_response[icent]->Fill(truth_pt, w * w);
-          } else {
-            hs.h_truth_total_half_test[icent]->Fill(truth_pt, w);
-            hs.h_truth_total_sumw2_half_test[icent]->Fill(truth_pt, w * w);
+        std::vector<MatchPair> aux_pairs;
+        aux_pairs.reserve(reco_ok.size() * truth_matchable.size());
+        for (int ireco : reco_ok) {
+          if (reco_used[ireco]) continue;
+          for (int itruth : truth_matchable) {
+            if (truth_used[itruth]) continue;
+            double dphi = jet_reco_phi[r][ireco] - jet_truth_phi[r][itruth];
+            while (dphi > M_PI) dphi -= 2.0 * M_PI;
+            while (dphi < -M_PI) dphi += 2.0 * M_PI;
+            const double deta = jet_reco_eta[r][ireco] - jet_truth_eta[r][itruth];
+            const double dr = std::sqrt(dphi * dphi + deta * deta);
+            if (dr >= kMatchDR) continue;
+            aux_pairs.push_back({ireco, itruth, static_cast<float>(dr)});
+          }
+        }
+        std::sort(aux_pairs.begin(), aux_pairs.end(), [](const MatchPair& a, const MatchPair& b) { return a.dr < b.dr; });
+
+        std::vector<bool> reco_aux_used(nJetsReco[r], false);
+        std::vector<bool> truth_aux_used = truth_used;
+        for (const MatchPair& pair : aux_pairs) {
+          if (reco_used[pair.ireco] || reco_aux_used[pair.ireco] || truth_aux_used[pair.itruth]) continue;
+          reco_aux_used[pair.ireco] = true;
+          truth_aux_used[pair.itruth] = true;
+          for (int icent : cats) {
+            reco_truth_prior_weight[icent][pair.ireco] = get_fit_weight(f_prior_weight[r][icent], jet_truth_pt[r][pair.itruth]);
+          }
+        }
+
+        std::vector<bool> reco_fiducial_matched(nJetsReco[r], false);
+        std::vector<bool> truth_fiducial_matched(nJetsTruth[r], false);
+        for (const MatchPair& pair : selected_pairs) {
+          if (std::abs(jet_truth_eta[r][pair.itruth]) >= jet_eta_cut_r[r]) continue;
+          reco_fiducial_matched[pair.ireco] = true;
+          truth_fiducial_matched[pair.itruth] = true;
+
+          const double reco_pt = jet_reco_pt_calib_smeared[r][pair.ireco];
+          const double truth_pt = jet_truth_pt[r][pair.itruth];
+
+          for (int icent : cats) {
+            const double w_prior = get_fit_weight(f_prior_weight[r][icent], truth_pt);
+            const double w = w_event * w_prior;
+
+            const double w_reco = apply_reco_pt_reweight ? get_fit_weight(f_pt_ratio[r][icent], reco_pt) : 1.0;
+            const double w_r    = w_event * w_reco * reco_truth_prior_weight[icent][pair.ireco];
+            const double w_resp = w * w_reco;
+
+            hs.h_reco_total_full[r][icent]->Fill(reco_pt, w_r);
+            hs.h_reco_total_sumw2_full[r][icent]->Fill(reco_pt, w_r * w_r);
+            hs.h_reco_matched_full[r][icent]->Fill(reco_pt, w_r);
+            hs.h_response_full[r][icent]->Fill(reco_pt, truth_pt, w_resp);
+            hs.h_truth_total_full[r][icent]->Fill(truth_pt, w);
+            hs.h_truth_total_sumw2_full[r][icent]->Fill(truth_pt, w * w);
+            hs.h_truth_matched_full[r][icent]->Fill(truth_pt, w);
+
+            if (use_half_response) {
+              hs.h_reco_total_half_response[r][icent]->Fill(reco_pt, w_r);
+              hs.h_reco_total_sumw2_half_response[r][icent]->Fill(reco_pt, w_r * w_r);
+              hs.h_reco_matched_half_response[r][icent]->Fill(reco_pt, w_r);
+              hs.h_response_half_response[r][icent]->Fill(reco_pt, truth_pt, w_resp);
+              hs.h_truth_total_half_response[r][icent]->Fill(truth_pt, w);
+              hs.h_truth_total_sumw2_half_response[r][icent]->Fill(truth_pt, w * w);
+              hs.h_truth_matched_half_response[r][icent]->Fill(truth_pt, w);
+            } else {
+              hs.h_reco_total_half_test[r][icent]->Fill(reco_pt, w_r);
+              hs.h_reco_total_sumw2_half_test[r][icent]->Fill(reco_pt, w_r * w_r);
+              hs.h_reco_matched_half_test[r][icent]->Fill(reco_pt, w_r);
+              hs.h_response_half_test[r][icent]->Fill(reco_pt, truth_pt, w_resp);
+              hs.h_truth_total_half_test[r][icent]->Fill(truth_pt, w);
+              hs.h_truth_total_sumw2_half_test[r][icent]->Fill(truth_pt, w * w);
+              hs.h_truth_matched_half_test[r][icent]->Fill(truth_pt, w);
+            }
+          }
+        }
+
+        for (int ireco : reco_ok) {
+          if (reco_fiducial_matched[ireco]) continue;
+          const double reco_pt = jet_reco_pt_calib_smeared[r][ireco];
+          for (int icent : cats) {
+            const double w_reco = apply_reco_pt_reweight ? get_fit_weight(f_pt_ratio[r][icent], reco_pt) : 1.0;
+            const double w_r    = w_event * w_reco * reco_truth_prior_weight[icent][ireco];
+            hs.h_reco_total_full[r][icent]->Fill(reco_pt, w_r);
+            hs.h_reco_total_sumw2_full[r][icent]->Fill(reco_pt, w_r * w_r);
+            if (use_half_response) {
+              hs.h_reco_total_half_response[r][icent]->Fill(reco_pt, w_r);
+              hs.h_reco_total_sumw2_half_response[r][icent]->Fill(reco_pt, w_r * w_r);
+            } else {
+              hs.h_reco_total_half_test[r][icent]->Fill(reco_pt, w_r);
+              hs.h_reco_total_sumw2_half_test[r][icent]->Fill(reco_pt, w_r * w_r);
+            }
+          }
+        }
+
+        for (int itruth : truth_fiducial) {
+          if (truth_fiducial_matched[itruth]) continue;
+          const double truth_pt = jet_truth_pt[r][itruth];
+          for (int icent : cats) {
+            const double w_prior = get_fit_weight(f_prior_weight[r][icent], truth_pt);
+            const double w = w_event * w_prior;
+            hs.h_truth_total_full[r][icent]->Fill(truth_pt, w);
+            hs.h_truth_total_sumw2_full[r][icent]->Fill(truth_pt, w * w);
+            if (use_half_response) {
+              hs.h_truth_total_half_response[r][icent]->Fill(truth_pt, w);
+              hs.h_truth_total_sumw2_half_response[r][icent]->Fill(truth_pt, w * w);
+            } else {
+              hs.h_truth_total_half_test[r][icent]->Fill(truth_pt, w);
+              hs.h_truth_total_sumw2_half_test[r][icent]->Fill(truth_pt, w * w);
+            }
           }
         }
       }
@@ -692,34 +768,36 @@ void makeunfolding_mbdeff(int nworkers = 32,
   };
 
   NominalHistSet merged{};
-  for (int icent = 0; icent < kNSelections; ++icent) {
-    merged.h_reco_total_full[icent] = h_reco_total_full[icent];
-    merged.h_truth_total_full[icent] = h_truth_total_full[icent];
-    merged.h_reco_matched_full[icent] = h_reco_matched_full[icent];
-    merged.h_truth_matched_full[icent] = h_truth_matched_full[icent];
-    merged.h_purity_full[icent] = h_purity_full[icent];
-    merged.h_efficiency_full[icent] = h_efficiency_full[icent];
-    merged.h_response_full[icent] = h_response_full[icent];
-    merged.h_reco_total_sumw2_full[icent] = h_reco_total_sumw2_full[icent];
-    merged.h_truth_total_sumw2_full[icent] = h_truth_total_sumw2_full[icent];
-    merged.h_reco_total_half_response[icent] = h_reco_total_half_response[icent];
-    merged.h_truth_total_half_response[icent] = h_truth_total_half_response[icent];
-    merged.h_reco_matched_half_response[icent] = h_reco_matched_half_response[icent];
-    merged.h_truth_matched_half_response[icent] = h_truth_matched_half_response[icent];
-    merged.h_purity_half_response[icent] = h_purity_half_response[icent];
-    merged.h_efficiency_half_response[icent] = h_efficiency_half_response[icent];
-    merged.h_response_half_response[icent] = h_response_half_response[icent];
-    merged.h_reco_total_sumw2_half_response[icent] = h_reco_total_sumw2_half_response[icent];
-    merged.h_truth_total_sumw2_half_response[icent] = h_truth_total_sumw2_half_response[icent];
-    merged.h_reco_total_half_test[icent] = h_reco_total_half_test[icent];
-    merged.h_truth_total_half_test[icent] = h_truth_total_half_test[icent];
-    merged.h_reco_matched_half_test[icent] = h_reco_matched_half_test[icent];
-    merged.h_truth_matched_half_test[icent] = h_truth_matched_half_test[icent];
-    merged.h_purity_half_test[icent] = h_purity_half_test[icent];
-    merged.h_efficiency_half_test[icent] = h_efficiency_half_test[icent];
-    merged.h_response_half_test[icent] = h_response_half_test[icent];
-    merged.h_reco_total_sumw2_half_test[icent] = h_reco_total_sumw2_half_test[icent];
-    merged.h_truth_total_sumw2_half_test[icent] = h_truth_total_sumw2_half_test[icent];
+  for (int r = 0; r < kNR; ++r) {
+    for (int icent = 0; icent < kNSelections; ++icent) {
+      merged.h_reco_total_full[r][icent] = h_reco_total_full[r][icent];
+      merged.h_truth_total_full[r][icent] = h_truth_total_full[r][icent];
+      merged.h_reco_matched_full[r][icent] = h_reco_matched_full[r][icent];
+      merged.h_truth_matched_full[r][icent] = h_truth_matched_full[r][icent];
+      merged.h_purity_full[r][icent] = h_purity_full[r][icent];
+      merged.h_efficiency_full[r][icent] = h_efficiency_full[r][icent];
+      merged.h_response_full[r][icent] = h_response_full[r][icent];
+      merged.h_reco_total_sumw2_full[r][icent] = h_reco_total_sumw2_full[r][icent];
+      merged.h_truth_total_sumw2_full[r][icent] = h_truth_total_sumw2_full[r][icent];
+      merged.h_reco_total_half_response[r][icent] = h_reco_total_half_response[r][icent];
+      merged.h_truth_total_half_response[r][icent] = h_truth_total_half_response[r][icent];
+      merged.h_reco_matched_half_response[r][icent] = h_reco_matched_half_response[r][icent];
+      merged.h_truth_matched_half_response[r][icent] = h_truth_matched_half_response[r][icent];
+      merged.h_purity_half_response[r][icent] = h_purity_half_response[r][icent];
+      merged.h_efficiency_half_response[r][icent] = h_efficiency_half_response[r][icent];
+      merged.h_response_half_response[r][icent] = h_response_half_response[r][icent];
+      merged.h_reco_total_sumw2_half_response[r][icent] = h_reco_total_sumw2_half_response[r][icent];
+      merged.h_truth_total_sumw2_half_response[r][icent] = h_truth_total_sumw2_half_response[r][icent];
+      merged.h_reco_total_half_test[r][icent] = h_reco_total_half_test[r][icent];
+      merged.h_truth_total_half_test[r][icent] = h_truth_total_half_test[r][icent];
+      merged.h_reco_matched_half_test[r][icent] = h_reco_matched_half_test[r][icent];
+      merged.h_truth_matched_half_test[r][icent] = h_truth_matched_half_test[r][icent];
+      merged.h_purity_half_test[r][icent] = h_purity_half_test[r][icent];
+      merged.h_efficiency_half_test[r][icent] = h_efficiency_half_test[r][icent];
+      merged.h_response_half_test[r][icent] = h_response_half_test[r][icent];
+      merged.h_reco_total_sumw2_half_test[r][icent] = h_reco_total_sumw2_half_test[r][icent];
+      merged.h_truth_total_sumw2_half_test[r][icent] = h_truth_total_sumw2_half_test[r][icent];
+    }
   }
 
   TFile* fmc_scan = TFile::Open("../../TTrees/MC/outree_skimjet_inclusive_merged.root", "READ");
@@ -751,13 +829,13 @@ void makeunfolding_mbdeff(int nworkers = 32,
       starts[iw] = (nentries * iw) / nworkers;
       ends[iw] = (nentries * (iw + 1)) / nworkers;
     }
-
     fmc_scan->Close();
 
     std::vector<pid_t> pids;
     std::vector<std::string> partial_files;
     for (int iw = 0; iw < nworkers; ++iw) {
-      const std::string partial = Form("parallel_tmp_unfolding_output_mbdeff_worker%d.root", iw);
+      const std::string partial = Form("parallel_tmp_unfolding_output_mbdeff_dijet%d_ptrecoweight0_worker%d.root",
+        dijet_num, iw);
       partial_files.push_back(partial);
       const pid_t pid = fork();
       if (pid < 0) {
@@ -808,99 +886,101 @@ void makeunfolding_mbdeff(int nworkers = 32,
     }
   }
 
-  for (int icent = 0; icent < kNSelections; ++icent) {
-    for (int ib = 1; ib <= h_reco_total_full[icent]->GetNbinsX(); ++ib) {
-      const double total = h_reco_total_full[icent]->GetBinContent(ib);
-      const double matched = h_reco_matched_full[icent]->GetBinContent(ib);
-      double purity = 0.0;
-      double purity_err = 0.0;
-      if (total > 0.0) {
-        purity = matched / total;
-        const double sumw2 = h_reco_total_sumw2_full[icent]->GetBinContent(ib);
-        if (sumw2 > 0.0) {
-          const double neff = total * total / sumw2;
-          purity_err = std::sqrt(std::max(0.0, purity * (1.0 - purity) / neff));
+  for (int r = 0; r < kNR; ++r) {
+    for (int icent = 0; icent < kNSelections; ++icent) {
+      for (int ib = 1; ib <= h_reco_total_full[r][icent]->GetNbinsX(); ++ib) {
+        const double total = h_reco_total_full[r][icent]->GetBinContent(ib);
+        const double matched = h_reco_matched_full[r][icent]->GetBinContent(ib);
+        double purity = 0.0;
+        double purity_err = 0.0;
+        if (total > 0.0) {
+          purity = matched / total;
+          const double sumw2 = h_reco_total_sumw2_full[r][icent]->GetBinContent(ib);
+          if (sumw2 > 0.0) {
+            const double neff = total * total / sumw2;
+            purity_err = std::sqrt(std::max(0.0, purity * (1.0 - purity) / neff));
+          }
         }
-      }
-      h_purity_full[icent]->SetBinContent(ib, purity);
-      h_purity_full[icent]->SetBinError(ib, purity_err);
+        h_purity_full[r][icent]->SetBinContent(ib, purity);
+        h_purity_full[r][icent]->SetBinError(ib, purity_err);
 
-      const double total_half_response = h_reco_total_half_response[icent]->GetBinContent(ib);
-      const double matched_half_response = h_reco_matched_half_response[icent]->GetBinContent(ib);
-      double purity_half_response = 0.0;
-      double purity_err_half_response = 0.0;
-      if (total_half_response > 0.0) {
-        purity_half_response = matched_half_response / total_half_response;
-        const double sumw2 = h_reco_total_sumw2_half_response[icent]->GetBinContent(ib);
-        if (sumw2 > 0.0) {
-          const double neff = total_half_response * total_half_response / sumw2;
-          purity_err_half_response = std::sqrt(std::max(0.0, purity_half_response * (1.0 - purity_half_response) / neff));
+        const double total_half_response = h_reco_total_half_response[r][icent]->GetBinContent(ib);
+        const double matched_half_response = h_reco_matched_half_response[r][icent]->GetBinContent(ib);
+        double purity_half_response = 0.0;
+        double purity_err_half_response = 0.0;
+        if (total_half_response > 0.0) {
+          purity_half_response = matched_half_response / total_half_response;
+          const double sumw2 = h_reco_total_sumw2_half_response[r][icent]->GetBinContent(ib);
+          if (sumw2 > 0.0) {
+            const double neff = total_half_response * total_half_response / sumw2;
+            purity_err_half_response = std::sqrt(std::max(0.0, purity_half_response * (1.0 - purity_half_response) / neff));
+          }
         }
-      }
-      h_purity_half_response[icent]->SetBinContent(ib, purity_half_response);
-      h_purity_half_response[icent]->SetBinError(ib, purity_err_half_response);
+        h_purity_half_response[r][icent]->SetBinContent(ib, purity_half_response);
+        h_purity_half_response[r][icent]->SetBinError(ib, purity_err_half_response);
 
-      const double total_half_test = h_reco_total_half_test[icent]->GetBinContent(ib);
-      const double matched_half_test = h_reco_matched_half_test[icent]->GetBinContent(ib);
-      double purity_half_test = 0.0;
-      double purity_err_half_test = 0.0;
-      if (total_half_test > 0.0) {
-        purity_half_test = matched_half_test / total_half_test;
-        const double sumw2 = h_reco_total_sumw2_half_test[icent]->GetBinContent(ib);
-        if (sumw2 > 0.0) {
-          const double neff = total_half_test * total_half_test / sumw2;
-          purity_err_half_test = std::sqrt(std::max(0.0, purity_half_test * (1.0 - purity_half_test) / neff));
+        const double total_half_test = h_reco_total_half_test[r][icent]->GetBinContent(ib);
+        const double matched_half_test = h_reco_matched_half_test[r][icent]->GetBinContent(ib);
+        double purity_half_test = 0.0;
+        double purity_err_half_test = 0.0;
+        if (total_half_test > 0.0) {
+          purity_half_test = matched_half_test / total_half_test;
+          const double sumw2 = h_reco_total_sumw2_half_test[r][icent]->GetBinContent(ib);
+          if (sumw2 > 0.0) {
+            const double neff = total_half_test * total_half_test / sumw2;
+            purity_err_half_test = std::sqrt(std::max(0.0, purity_half_test * (1.0 - purity_half_test) / neff));
+          }
         }
+        h_purity_half_test[r][icent]->SetBinContent(ib, purity_half_test);
+        h_purity_half_test[r][icent]->SetBinError(ib, purity_err_half_test);
       }
-      h_purity_half_test[icent]->SetBinContent(ib, purity_half_test);
-      h_purity_half_test[icent]->SetBinError(ib, purity_err_half_test);
-    }
 
-    for (int ib = 1; ib <= h_truth_total_full[icent]->GetNbinsX(); ++ib) {
-      const double total = h_truth_total_full[icent]->GetBinContent(ib);
-      const double matched = h_truth_matched_full[icent]->GetBinContent(ib);
-      double efficiency = 0.0;
-      double efficiency_err = 0.0;
-      if (total > 0.0) {
-        efficiency = matched / total;
-        const double sumw2 = h_truth_total_sumw2_full[icent]->GetBinContent(ib);
-        if (sumw2 > 0.0) {
-          const double neff = total * total / sumw2;
-          efficiency_err = std::sqrt(std::max(0.0, efficiency * (1.0 - efficiency) / neff));
+      for (int ib = 1; ib <= h_truth_total_full[r][icent]->GetNbinsX(); ++ib) {
+        const double total = h_truth_total_full[r][icent]->GetBinContent(ib);
+        const double matched = h_truth_matched_full[r][icent]->GetBinContent(ib);
+        double efficiency = 0.0;
+        double efficiency_err = 0.0;
+        if (total > 0.0) {
+          efficiency = matched / total;
+          const double sumw2 = h_truth_total_sumw2_full[r][icent]->GetBinContent(ib);
+          if (sumw2 > 0.0) {
+            const double neff = total * total / sumw2;
+            efficiency_err = std::sqrt(std::max(0.0, efficiency * (1.0 - efficiency) / neff));
+          }
         }
-      }
-      h_efficiency_full[icent]->SetBinContent(ib, efficiency);
-      h_efficiency_full[icent]->SetBinError(ib, efficiency_err);
+        h_efficiency_full[r][icent]->SetBinContent(ib, efficiency);
+        h_efficiency_full[r][icent]->SetBinError(ib, efficiency_err);
 
-      const double total_half_response = h_truth_total_half_response[icent]->GetBinContent(ib);
-      const double matched_half_response = h_truth_matched_half_response[icent]->GetBinContent(ib);
-      double efficiency_half_response = 0.0;
-      double efficiency_err_half_response = 0.0;
-      if (total_half_response > 0.0) {
-        efficiency_half_response = matched_half_response / total_half_response;
-        const double sumw2 = h_truth_total_sumw2_half_response[icent]->GetBinContent(ib);
-        if (sumw2 > 0.0) {
-          const double neff = total_half_response * total_half_response / sumw2;
-          efficiency_err_half_response = std::sqrt(std::max(0.0, efficiency_half_response * (1.0 - efficiency_half_response) / neff));
+        const double total_half_response = h_truth_total_half_response[r][icent]->GetBinContent(ib);
+        const double matched_half_response = h_truth_matched_half_response[r][icent]->GetBinContent(ib);
+        double efficiency_half_response = 0.0;
+        double efficiency_err_half_response = 0.0;
+        if (total_half_response > 0.0) {
+          efficiency_half_response = matched_half_response / total_half_response;
+          const double sumw2 = h_truth_total_sumw2_half_response[r][icent]->GetBinContent(ib);
+          if (sumw2 > 0.0) {
+            const double neff = total_half_response * total_half_response / sumw2;
+            efficiency_err_half_response = std::sqrt(std::max(0.0, efficiency_half_response * (1.0 - efficiency_half_response) / neff));
+          }
         }
-      }
-      h_efficiency_half_response[icent]->SetBinContent(ib, efficiency_half_response);
-      h_efficiency_half_response[icent]->SetBinError(ib, efficiency_err_half_response);
+        h_efficiency_half_response[r][icent]->SetBinContent(ib, efficiency_half_response);
+        h_efficiency_half_response[r][icent]->SetBinError(ib, efficiency_err_half_response);
 
-      const double total_half_test = h_truth_total_half_test[icent]->GetBinContent(ib);
-      const double matched_half_test = h_truth_matched_half_test[icent]->GetBinContent(ib);
-      double efficiency_half_test = 0.0;
-      double efficiency_err_half_test = 0.0;
-      if (total_half_test > 0.0) {
-        efficiency_half_test = matched_half_test / total_half_test;
-        const double sumw2 = h_truth_total_sumw2_half_test[icent]->GetBinContent(ib);
-        if (sumw2 > 0.0) {
-          const double neff = total_half_test * total_half_test / sumw2;
-          efficiency_err_half_test = std::sqrt(std::max(0.0, efficiency_half_test * (1.0 - efficiency_half_test) / neff));
+        const double total_half_test = h_truth_total_half_test[r][icent]->GetBinContent(ib);
+        const double matched_half_test = h_truth_matched_half_test[r][icent]->GetBinContent(ib);
+        double efficiency_half_test = 0.0;
+        double efficiency_err_half_test = 0.0;
+        if (total_half_test > 0.0) {
+          efficiency_half_test = matched_half_test / total_half_test;
+          const double sumw2 = h_truth_total_sumw2_half_test[r][icent]->GetBinContent(ib);
+          if (sumw2 > 0.0) {
+            const double neff = total_half_test * total_half_test / sumw2;
+            efficiency_err_half_test = std::sqrt(std::max(0.0, efficiency_half_test * (1.0 - efficiency_half_test) / neff));
+          }
         }
+        h_efficiency_half_test[r][icent]->SetBinContent(ib, efficiency_half_test);
+        h_efficiency_half_test[r][icent]->SetBinError(ib, efficiency_err_half_test);
       }
-      h_efficiency_half_test[icent]->SetBinContent(ib, efficiency_half_test);
-      h_efficiency_half_test[icent]->SetBinError(ib, efficiency_err_half_test);
     }
   }
 
@@ -910,44 +990,47 @@ void makeunfolding_mbdeff(int nworkers = 32,
     return;
   }
 
-  for (int icent = 0; icent < kNSelections; ++icent) {
-    h_data[icent]->Write(Form("h_data_reco_%s", centrality_label(icent)));
+  for (int r = 0; r < kNR; ++r) {
+    const char* rs = kJetRSuffix[r];
+    for (int icent = 0; icent < kNSelections; ++icent) {
+      h_data[r][icent]->Write(Form("h_data_reco_%s_%s", centrality_label(icent), rs));
 
-    h_reco_total_full[icent]->Write();
-    h_truth_total_full[icent]->Write();
-    h_reco_matched_full[icent]->Write();
-    h_truth_matched_full[icent]->Write();
-    h_purity_full[icent]->Write();
-    h_efficiency_full[icent]->Write();
-    h_response_full[icent]->Write();
-    h_reco_total_sumw2_full[icent]->Write();
-    h_truth_total_sumw2_full[icent]->Write();
+      h_reco_total_full[r][icent]->Write();
+      h_truth_total_full[r][icent]->Write();
+      h_reco_matched_full[r][icent]->Write();
+      h_truth_matched_full[r][icent]->Write();
+      h_purity_full[r][icent]->Write();
+      h_efficiency_full[r][icent]->Write();
+      h_response_full[r][icent]->Write();
+      h_reco_total_sumw2_full[r][icent]->Write();
+      h_truth_total_sumw2_full[r][icent]->Write();
 
-    h_reco_total_half_response[icent]->Write();
-    h_truth_total_half_response[icent]->Write();
-    h_reco_matched_half_response[icent]->Write();
-    h_truth_matched_half_response[icent]->Write();
-    h_purity_half_response[icent]->Write();
-    h_efficiency_half_response[icent]->Write();
-    h_response_half_response[icent]->Write();
-    h_reco_total_sumw2_half_response[icent]->Write();
-    h_truth_total_sumw2_half_response[icent]->Write();
+      h_reco_total_half_response[r][icent]->Write();
+      h_truth_total_half_response[r][icent]->Write();
+      h_reco_matched_half_response[r][icent]->Write();
+      h_truth_matched_half_response[r][icent]->Write();
+      h_purity_half_response[r][icent]->Write();
+      h_efficiency_half_response[r][icent]->Write();
+      h_response_half_response[r][icent]->Write();
+      h_reco_total_sumw2_half_response[r][icent]->Write();
+      h_truth_total_sumw2_half_response[r][icent]->Write();
 
-    h_reco_total_half_test[icent]->Write();
-    h_truth_total_half_test[icent]->Write();
-    h_reco_matched_half_test[icent]->Write();
-    h_truth_matched_half_test[icent]->Write();
-    h_purity_half_test[icent]->Write();
-    h_efficiency_half_test[icent]->Write();
-    h_response_half_test[icent]->Write();
-    h_reco_total_sumw2_half_test[icent]->Write();
-    h_truth_total_sumw2_half_test[icent]->Write();
+      h_reco_total_half_test[r][icent]->Write();
+      h_truth_total_half_test[r][icent]->Write();
+      h_reco_matched_half_test[r][icent]->Write();
+      h_truth_matched_half_test[r][icent]->Write();
+      h_purity_half_test[r][icent]->Write();
+      h_efficiency_half_test[r][icent]->Write();
+      h_response_half_test[r][icent]->Write();
+      h_reco_total_sumw2_half_test[r][icent]->Write();
+      h_truth_total_sumw2_half_test[r][icent]->Write();
 
-    RooUnfoldResponse response_full(h_reco_matched_full[icent], h_truth_matched_full[icent], h_response_full[icent]);
-    response_full.Write(Form("response%s_nominal", cent_suffix(icent).c_str()));
+      RooUnfoldResponse response_full(h_reco_matched_full[r][icent], h_truth_matched_full[r][icent], h_response_full[r][icent]);
+      response_full.Write(Form("response%s_nominal_%s", cent_suffix(icent).c_str(), rs));
 
-    RooUnfoldResponse response_half(h_reco_matched_half_response[icent], h_truth_matched_half_response[icent], h_response_half_response[icent]);
-    response_half.Write(Form("response_half_response%s_nominal", cent_suffix(icent).c_str()));
+      RooUnfoldResponse response_half(h_reco_matched_half_response[r][icent], h_truth_matched_half_response[r][icent], h_response_half_response[r][icent]);
+      response_half.Write(Form("response_half_response%s_nominal_%s", cent_suffix(icent).c_str(), rs));
+    }
   }
 
   fout->Close();

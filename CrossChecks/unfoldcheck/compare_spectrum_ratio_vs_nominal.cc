@@ -1,5 +1,3 @@
-// Spectrum-ratio comparison plots, modelled after FinalSpectra/c_spectrum_ratio_dijet_*.pdf.
-// Compare the nominal final spectrum to this full-response cross-check spectrum.
 
 #include <iostream>
 #include <string>

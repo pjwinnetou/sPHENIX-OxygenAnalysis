@@ -25,9 +25,7 @@ void build_hist(std::string tag, TH1D*& h_truth, TH1D*& h_measure, TH2D*& h_resp
 
 TRandom3 randGen(1234);
 
-////////////////////////////////////////// Main Function //////////////////////////////////////////
 void analysis_sim_hanpu(std::string runtype, int nseg, int iseg, double jet_radius, bool do_reweighting) {
-  ////////// General Set up //////////
   int jet_radius_index = (int)(10 * jet_radius);
   double truthjet_pt_min = 0, truthjet_pt_max = 1000, calibjet_pt_max = 1000;
   if (runtype == "MB") {
@@ -96,7 +94,6 @@ void analysis_sim_hanpu(std::string runtype, int nseg, int iseg, double jet_radi
     else if (jet_radius == 0.8) {truthjet_pt_min = 76; truthjet_pt_max = 3000; calibjet_pt_max = 3000;}
   }
   
-  ////////// Files //////////
   TFile *f_out = new TFile(Form("output_sim/output_r0%d_%s_%d_%d.root", jet_radius_index, runtype.c_str(), iseg, iseg+nseg), "RECREATE");
   TChain chain("ttree");
   for (int i = iseg; i < iseg + nseg; ++i) {
@@ -130,7 +127,6 @@ void analysis_sim_hanpu(std::string runtype, int nseg, int iseg, double jet_radi
   std::vector<float>* &unsubjet04_eta = (jet_radius_index != 4) ? unsubjet04_eta_reader : unsubjet_eta;
   std::vector<float>* &unsubjet04_phi = (jet_radius_index != 4) ? unsubjet04_phi_reader : unsubjet_phi;
 
-  /////////////// Z-vertex Reweighting ///////////////
   TFile *f_zvertexreweight = new TFile("input_zvertexreweight.root", "READ");
   if (!f_zvertexreweight || f_zvertexreweight->IsZombie()) {
     std::cout << "Error: cannot open input_zvertexreweight.root" << std::endl;
@@ -142,7 +138,6 @@ void analysis_sim_hanpu(std::string runtype, int nseg, int iseg, double jet_radi
     return;
   }
 
-  /////////////// Unfolding Reweighting ///////////////
   TFile *f_reweight;
   TF1 *f_reweightfunc_all, *f_reweightfunc_all_jesup, *f_reweightfunc_all_jesdown, *f_reweightfunc_all_jerup, *f_reweightfunc_all_jerdown, *f_reweightfunc_all_jetup, *f_reweightfunc_all_jetdown;
   TF1 *f_reweightfunc_zvertex60, *f_reweightfunc_zvertex60_jesup, *f_reweightfunc_zvertex60_jesdown, *f_reweightfunc_zvertex60_jerup, *f_reweightfunc_zvertex60_jerdown, *f_reweightfunc_zvertex60_jetup, *f_reweightfunc_zvertex60_jetdown;
@@ -181,7 +176,6 @@ void analysis_sim_hanpu(std::string runtype, int nseg, int iseg, double jet_radi
   // Unweight functions (set to 1)
   TF1 *f_reweightfunc_unreweighted = new TF1("f_reweightfunc_unreweighted", "1", 0, 1000);
 
-  ////////// Histograms //////////
   TH1D *h_event_all = new TH1D("h_event_all", ";Event Number", 1, 0, 1);
   TH1D *h_event_beforecut = new TH1D("h_event_beforecut", ";Event Number", 1, 0, 1);
   TH1D *h_event_passed = new TH1D("h_event_passed", ";Event Number", 1, 0, 1);
@@ -247,10 +241,8 @@ void analysis_sim_hanpu(std::string runtype, int nseg, int iseg, double jet_radi
   TH1D *h_halfclosure_fake_zvertex60 = new TH1D("h_halfclosure_fake_zvertex60", ";p_{T}^{Calib jet} [GeV]", calibnpt, calibptbins);
   TH1D *h_halfclosure_miss_zvertex60 = new TH1D("h_halfclosure_miss_zvertex60", ";p_{T}^{Truth jet} [GeV]", truthnpt, truthptbins);
 
-  ////////// Event Loop //////////
   std::cout << "Data analysis started." << std::endl;
   int n_events = chain.GetEntries();
-  //n_events = 10;
   std::cout << "Total number of events: " << n_events << std::endl;
   // Event variables setup.
   int n_events_all = 0;
@@ -317,7 +309,6 @@ void analysis_sim_hanpu(std::string runtype, int nseg, int iseg, double jet_radi
     if (leadingcalibjet_index < 0) continue;
     if (leadingcalibjet_pt > calibjet_pt_max) continue;
 
-    // Get reco leading jet and subleading jet. Do basic jet cuts.
     unsubjet_background_dijet = true;
     unsubjet_background_njet = true;
     int leadingunsubjet04_index = -1;
@@ -516,7 +507,6 @@ void analysis_sim_hanpu(std::string runtype, int nseg, int iseg, double jet_radi
   std::cout << "All done!" << std::endl;
 }
 
-////////////////////////////////////////// Helper Functions //////////////////////////////////////////
 float get_deta(float eta1, float eta2) {
   return eta1 - eta2;
 }
@@ -612,7 +602,6 @@ bool check_bad_jet_eta(float jet_eta, float zvertex, float jet_radius) {
   return jet_eta < minlimit || jet_eta > maxlimit;
 }
 
-////////////////////////////////////////// Functions //////////////////////////////////////////
 void get_leading_subleading_jet(int& leadingjet_index, int& subleadingjet_index, std::vector<float>* jet_et) {
   leadingjet_index = -1;
   subleadingjet_index = -1;

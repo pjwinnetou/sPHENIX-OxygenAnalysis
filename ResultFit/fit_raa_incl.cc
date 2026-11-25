@@ -1,15 +1,3 @@
-// fit_raa_incl.cc
-//
-// Profile-likelihood chi^2 fit of inclusive R_AA to pol0 (constant) and
-// pol1 (linear in pT), with 6 nuisance parameters (JES, JER, Iter, Prior,
-// MBDeff, Background) treated with bifurcated up/down handling.
-//
-// Per-source RAA shifts are read from Systematics/systematics_combined_*
-// (h_sys_<src>_{up,down}_raa_incl) which already encodes the OO x pp
-// per-source combination (correlated for JES/JER, uncorrelated quad-sum
-// for Iter/Prior, OO-only for MBDeff/Background).
-//
-// Reference: PDG 2025 Statistics review (Ch. 40, G. Cowan), Sec. 40.2.6.1.
 
 #include <array>
 #include <iostream>
@@ -218,9 +206,6 @@ void fit_raa_incl()
   l1->SetLineColor(kGray + 1);
   l1->Draw();
 
-  // Bare model lines: a (and a + b*pt) with all nuisances at zero.
-  // These sit ABOVE the data because the fit pulled theta_k < 0 to
-  // accommodate low data; the bare line is the central RAA estimate.
   TF1* f_pol0_bare = new TF1("f_pol0_bare", "[0]", kPtMin, kPtMax);
   f_pol0_bare->SetParameter(0, r_pol0.par[0]);
   f_pol0_bare->SetLineColor(kBlue + 1);
@@ -236,9 +221,6 @@ void fit_raa_incl()
   f_pol1_bare->SetLineWidth(2);
   f_pol1_bare->Draw("SAME");
 
-  // Post-fit prediction mu_i = f(pt_i) * (1 + sum_k theta_k * delta_k,i).
-  // This is the quantity actually compared to data in the chi2 -- it
-  // passes through the points.
   auto build_postfit = [&](const FitResult& r, int npar_model) {
     const int n = static_cast<int>(ibins.size());
     auto* g = new TGraph(n);

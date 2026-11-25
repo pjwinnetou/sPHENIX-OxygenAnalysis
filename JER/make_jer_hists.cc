@@ -1,10 +1,3 @@
-// make_jer_hists.cc
-// Reads MC skim tree, matches truth-reco jet pairs (deltaR < 0.3),
-// fills pT_reco_calib / pT_truth distributions per truth pT bin and centrality.
-// Both truth and reco jets must have |eta| < 0.7.
-// Weights: MC generator weight * calo-ET truth-smear * vz reweight * MBD charge-sum reweight.
-// Parallelized via fork() — each child processes a chunk, output is hadd-ed.
-// Output: jer_hists.root
 
 #include <algorithm>
 #include <cmath>
@@ -25,14 +18,14 @@
 #include "../Headers/jettreesetup.h"
 #include "../Headers/truth_sumet_weight.h"
 
-const float  kMatchDR    = 0.3f;
-const float  kEtaCutJer  = 0.7f;
+const float  kMatchDR    = 0.3;
+const float  kEtaCutJer  = 0.7;  // deprecated flat R=0.4 fallback
 const int    kNSel       = nCentBins + 1;
 const int    kNRatioBins = 120;
 const double kRatioLo    = 0.4;
 const double kRatioHi    = 1.6;
-const int    kNFineBins  = 51;   // 1 GeV bins: [19,20), [20,21), ..., [69,70)
-const float  kFinePtLo   = 19.f;
+const int    kNFineBins  = 51;
+const float  kFinePtLo   = 19.;
 
 struct MatchPair
 {
@@ -45,8 +38,8 @@ static float deltaR(float eta1, float phi1, float eta2, float phi2)
 {
   float deta = eta1 - eta2;
   float dphi = phi1 - phi2;
-  while (dphi >  M_PI) dphi -= 2.f * M_PI;
-  while (dphi < -M_PI) dphi += 2.f * M_PI;
+  while (dphi >  M_PI) dphi -= 2. * M_PI;
+  while (dphi < -M_PI) dphi += 2. * M_PI;
   return std::sqrt(deta * deta + dphi * dphi);
 }
 
@@ -70,38 +63,45 @@ static void jer_thread(const char* infile, Long64_t start, Long64_t end, int thr
   {
     TFile* fmbd = TFile::Open("../Corrections/plots_jet_centrality/ratio_mbd_charge_sum.root", "READ");
     if (fmbd && !fmbd->IsZombie()) {
-      TH1D* htmp = static_cast<TH1D*>(fmbd->Get("h_ratio_mbd_charge_sum"));
+      TH1D* htmp = static_cast<TH1D*>(fmbd->Get("h_ratio_cent"));   // centbin data/MC ratio
       if (htmp) { h_mbd_ratio = static_cast<TH1D*>(htmp->Clone("h_mbd_ratio_jer")); h_mbd_ratio->SetDirectory(nullptr); }
       fmbd->Close();
     }
-    if (!h_mbd_ratio) std::cerr << "WARNING: cannot load h_ratio_mbd_charge_sum; MBD weight = 1\n";
+    if (!h_mbd_ratio) std::cerr << "WARNING: cannot load h_ratio_cent; centbin weight = 1\n";
   }
 
   TChain* chain = new TChain("tree");
   chain->Add(infile);
   jettreesetup(chain, /*isMC=*/true);
 
-  TH1D* h_ptratio[kNSel][10] = {};
-  for (int ic = 0; ic < kNSel; ++ic) {
-    for (int ip = 0; ip < n_ptbinjet_truth; ++ip) {
-      const char* cname = (ic == 0) ? "all" : Form("cent%d", ic - 1);
-      h_ptratio[ic][ip] = new TH1D(
-        Form("h_ptratio_%s_ptbin%d", cname, ip),
-        ";p_{T}^{reco,calib} / p_{T}^{truth};counts",
-        kNRatioBins, kRatioLo, kRatioHi);
-      h_ptratio[ic][ip]->Sumw2();
+  // Per-R response histograms: hist name gets an _r0X suffix
+  TH1D* h_ptratio[kNR][kNSel][10] = {};
+  for (int r = 0; r < kNR; ++r) {
+    const char* rs = kJetRSuffix[r];
+    for (int ic = 0; ic < kNSel; ++ic) {
+      for (int ip = 0; ip < n_ptbinjet_truth; ++ip) {
+        const char* cname = (ic == 0) ? "all" : Form("cent%d", ic - 1);
+        h_ptratio[r][ic][ip] = new TH1D(
+          Form("h_ptratio_%s_ptbin%d_%s", cname, ip, rs),
+          ";p_{T}^{reco,calib} / p_{T}^{truth};counts",
+          kNRatioBins, kRatioLo, kRatioHi);
+        h_ptratio[r][ic][ip]->Sumw2();
+      }
     }
   }
 
-  TH1D* h_ptratio_fine[kNSel][kNFineBins] = {};
-  for (int ic = 0; ic < kNSel; ++ic) {
-    for (int ip = 0; ip < kNFineBins; ++ip) {
-      const char* cname = (ic == 0) ? "all" : Form("cent%d", ic - 1);
-      h_ptratio_fine[ic][ip] = new TH1D(
-        Form("h_ptratio_fine_%s_pt%d", cname, (int)kFinePtLo + ip),
-        ";p_{T}^{reco,calib} / p_{T}^{truth};counts",
-        kNRatioBins, kRatioLo, kRatioHi);
-      h_ptratio_fine[ic][ip]->Sumw2();
+  TH1D* h_ptratio_fine[kNR][kNSel][kNFineBins] = {};
+  for (int r = 0; r < kNR; ++r) {
+    const char* rs = kJetRSuffix[r];
+    for (int ic = 0; ic < kNSel; ++ic) {
+      for (int ip = 0; ip < kNFineBins; ++ip) {
+        const char* cname = (ic == 0) ? "all" : Form("cent%d", ic - 1);
+        h_ptratio_fine[r][ic][ip] = new TH1D(
+          Form("h_ptratio_fine_%s_pt%d_%s", cname, (int)kFinePtLo + ip, rs),
+          ";p_{T}^{reco,calib} / p_{T}^{truth};counts",
+          kNRatioBins, kRatioLo, kRatioHi);
+        h_ptratio_fine[r][ic][ip]->Sumw2();
+      }
     }
   }
 
@@ -114,76 +114,79 @@ static void jer_thread(const char* infile, Long64_t start, Long64_t end, int thr
     chain->GetEntry(iev);
 
     if (!PassAnalysisVzCut(vz)) continue;
-    if (!PassAnalysisMbdNhitCut(mbd_nhits_south, mbd_nhits_north)) continue;
-    if (mbd_charge_sum * GetMbdChargeSumScaleMC() > 250) continue;
 
-    const int centbin_ev = FindCentBinMC(mbd_charge_sum);
+    const int centbin_ev = FindCentBinMC(centbin);
 
-    // Calo-ET truth-smear weight is weight #1; vz and MBD ratios follow.
     const double w_calo  = GetTruthSumETSmearWeight(static_cast<double>(totaltruth_et));
     const double w_vz    = h_vz_ratio ? h_vz_ratio->GetBinContent(h_vz_ratio->FindBin(vz)) : 1.0;
-    const double w_mbd   = h_mbd_ratio ? h_mbd_ratio->GetBinContent(h_mbd_ratio->FindBin(mbd_charge_sum * GetMbdChargeSumScaleMC())) : 1.0;
+    const double w_mbd   = h_mbd_ratio ? h_mbd_ratio->GetBinContent(h_mbd_ratio->FindBin(centbin + 0.5)) : 1.0;   // h_ratio_cent
     const double w_event = weight * w_calo
                          * (w_vz > 0. ? w_vz : 1.)
                          * (w_mbd > 0. ? w_mbd : 1.);
 
-    // Sorted greedy matching (same logic as makeunfolding.cc)
-    std::vector<MatchPair> pairs;
-    pairs.reserve(nJetsReco * nJetsTruth);
-    for (int ireco = 0; ireco < nJetsReco; ++ireco) {
-      if (std::abs(jet_reco_eta[ireco]) >= kEtaCutJer) continue;
-      for (int itruth = 0; itruth < nJetsTruth; ++itruth) {
-        if (std::abs(jet_truth_eta[itruth]) >= kEtaCutJer) continue;
-        if (jet_truth_pt[itruth] <= 0.f) continue;
-        double dphi = jet_reco_phi[ireco] - jet_truth_phi[itruth];
-        while (dphi >  M_PI) dphi -= 2.0 * M_PI;
-        while (dphi < -M_PI) dphi += 2.0 * M_PI;
-        const double deta = jet_reco_eta[ireco] - jet_truth_eta[itruth];
-        const double dr   = std::sqrt(dphi * dphi + deta * deta);
-        if (dr >= kMatchDR) continue;
-        pairs.push_back({ireco, itruth, static_cast<float>(dr)});
-      }
-    }
-    std::sort(pairs.begin(), pairs.end(), [](const MatchPair& a, const MatchPair& b) { return a.dr < b.dr; });
-
-    std::vector<bool> reco_used(nJetsReco,  false);
-    std::vector<bool> truth_used(nJetsTruth, false);
-
-    for (const MatchPair& pair : pairs) {
-      if (reco_used[pair.ireco] || truth_used[pair.itruth]) continue;
-      reco_used[pair.ireco]   = true;
-      truth_used[pair.itruth] = true;
-
-      const float ratio = jet_reco_pt_calib[pair.ireco] / jet_truth_pt[pair.itruth];
-
-      int iptbin = -1;
-      for (int ip = 0; ip < n_ptbinjet_truth; ++ip) {
-        if (jet_truth_pt[pair.itruth] >= ptbinjet_truth[ip] && jet_truth_pt[pair.itruth] < ptbinjet_truth[ip + 1]) {
-          iptbin = ip; break;
+    // Per-R matching
+    for (int r = 0; r < kNR; ++r) {
+      // Sorted greedy matching (same logic as makeunfolding.cc)
+      std::vector<MatchPair> pairs;
+      pairs.reserve(nJetsReco[r] * nJetsTruth[r]);
+      const float eta_cut_r = jet_eta_cut_r[r];
+      for (int ireco = 0; ireco < nJetsReco[r]; ++ireco) {
+        if (std::abs(jet_reco_eta[r][ireco]) >= eta_cut_r) continue;
+        for (int itruth = 0; itruth < nJetsTruth[r]; ++itruth) {
+          if (std::abs(jet_truth_eta[r][itruth]) >= eta_cut_r) continue;
+          if (jet_truth_pt[r][itruth] <= 0.) continue;
+          double dphi = jet_reco_phi[r][ireco] - jet_truth_phi[r][itruth];
+          while (dphi >  M_PI) dphi -= 2.0 * M_PI;
+          while (dphi < -M_PI) dphi += 2.0 * M_PI;
+          const double deta = jet_reco_eta[r][ireco] - jet_truth_eta[r][itruth];
+          const double dr   = std::sqrt(dphi * dphi + deta * deta);
+          if (dr >= kMatchDR) continue;
+          pairs.push_back({ireco, itruth, static_cast<float>(dr)});
         }
       }
-      if (iptbin >= 0) {
-        h_ptratio[0][iptbin]->Fill(ratio, w_event);
-        if (centbin_ev >= 0 && centbin_ev < nCentBins)
-          h_ptratio[centbin_ev + 1][iptbin]->Fill(ratio, w_event);
-      }
+      std::sort(pairs.begin(), pairs.end(), [](const MatchPair& a, const MatchPair& b) { return a.dr < b.dr; });
 
-      const int iptfine = (int)(jet_truth_pt[pair.itruth] - kFinePtLo);
-      if (iptfine >= 0 && iptfine < kNFineBins) {
-        h_ptratio_fine[0][iptfine]->Fill(ratio, w_event);
-        if (centbin_ev >= 0 && centbin_ev < nCentBins)
-          h_ptratio_fine[centbin_ev + 1][iptfine]->Fill(ratio, w_event);
+      std::vector<bool> reco_used(nJetsReco[r],  false);
+      std::vector<bool> truth_used(nJetsTruth[r], false);
+
+      for (const MatchPair& pair : pairs) {
+        if (reco_used[pair.ireco] || truth_used[pair.itruth]) continue;
+        reco_used[pair.ireco]   = true;
+        truth_used[pair.itruth] = true;
+
+        const float ratio = jet_reco_pt_calib[r][pair.ireco] / jet_truth_pt[r][pair.itruth];
+
+        int iptbin = -1;
+        for (int ip = 0; ip < n_ptbinjet_truth; ++ip) {
+          if (jet_truth_pt[r][pair.itruth] >= ptbinjet_truth[ip] && jet_truth_pt[r][pair.itruth] < ptbinjet_truth[ip + 1]) {
+            iptbin = ip; break;
+          }
+        }
+        if (iptbin >= 0) {
+          h_ptratio[r][0][iptbin]->Fill(ratio, w_event);
+          if (centbin_ev >= 0 && centbin_ev < nCentBins)
+            h_ptratio[r][centbin_ev + 1][iptbin]->Fill(ratio, w_event);
+        }
+
+        const int iptfine = (int)(jet_truth_pt[r][pair.itruth] - kFinePtLo);
+        if (iptfine >= 0 && iptfine < kNFineBins) {
+          h_ptratio_fine[r][0][iptfine]->Fill(ratio, w_event);
+          if (centbin_ev >= 0 && centbin_ev < nCentBins)
+            h_ptratio_fine[r][centbin_ev + 1][iptfine]->Fill(ratio, w_event);
+        }
       }
     }
   }
 
   TFile* fout = TFile::Open(Form("jer_hists_thread%d.root", thread), "RECREATE");
-  for (int ic = 0; ic < kNSel; ++ic)
-    for (int ip = 0; ip < n_ptbinjet_truth; ++ip)
-      h_ptratio[ic][ip]->Write();
-  for (int ic = 0; ic < kNSel; ++ic)
-    for (int ip = 0; ip < kNFineBins; ++ip)
-      h_ptratio_fine[ic][ip]->Write();
+  for (int r = 0; r < kNR; ++r) {
+    for (int ic = 0; ic < kNSel; ++ic)
+      for (int ip = 0; ip < n_ptbinjet_truth; ++ip)
+        h_ptratio[r][ic][ip]->Write();
+    for (int ic = 0; ic < kNSel; ++ic)
+      for (int ip = 0; ip < kNFineBins; ++ip)
+        h_ptratio_fine[r][ic][ip]->Write();
+  }
   fout->Close();
   std::cout << "Thread " << thread << " done." << std::endl;
   delete h_vz_ratio;

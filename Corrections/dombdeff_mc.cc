@@ -19,31 +19,10 @@
 #include "../Headers/basicplotutils.h"
 #include "../Headers/analysiscuts.h"
 #include "../Headers/truth_sumet_weight.h"
+#include "../Headers/jersmear.h"
 #include "eff_kbjeffrey_helper.h"
 
 using namespace std;
-
-// MC-based MBD-coincidence efficiency, event-level (one entry per event).
-//
-// Per event:
-//   1. Pick leading reco subjet by energy with |eta|<0.7.
-//   2. Match to truth jet:
-//        MBD coinc  → ΔR = sqrt(Δη² + Δφ²) < 0.3
-//        no coinc   → |Δφ| < 0.3   (η dropped: no vertex → reco η unreliable)
-//      Closest match within the window. If no truth match → skip event.
-//   3. Apply JER smearing to the leading reco quantities:
-//        E_new  = max(0, E_reco  + N(0, kAdditionalJERSmear · E_truth))
-//        pT_new = max(0, pT_reco + N(0, kAdditionalJERSmear · pT_truth))
-//      with E_truth = pT_truth · cosh(η_truth).
-//   4. Fill hdenall_* (denominator, all events). Fill hnumall_* (numerator)
-//      only if MBD coincidence (vz>-990 && north>0 && south>0).
-//
-// Histogram names are preserved (hnumall / hdenall / heffall) so that
-// fit_mbdeff_effall_mc.C and the HistMaker consumers do not need to change.
-// Semantic shift: they now count events keyed on the leading-jet smeared E/pT,
-// no longer per-jet quantities.
-//
-// dijet1 variant additionally requires the event's pre-computed isdijet == 1.
 
 namespace {
 
@@ -51,9 +30,9 @@ constexpr const char* kInputFile =
     "../TTrees/MC/outree_skimjet_inclusive_merged.root";
 constexpr const char* kMbdRatioFile =
     "../Corrections/plots_jet_centrality/ratio_mbd_charge_sum.root";
-constexpr const char* kMbdRatioHist = "h_ratio_mbd_charge_sum";
+constexpr const char* kMbdRatioHist = "h_ratio_cent";
 
-constexpr float  kMatchDR = 0.3f;
+constexpr float  kMatchDR = 0.3;
 constexpr int    kCentBins = nCentBins + 1;
 
 struct HistSet {
@@ -145,45 +124,47 @@ bool run_range(Long64_t start, Long64_t end, HistSet& hs,
     TTree* t = static_cast<TTree*>(f->Get("tree"));
     if (!t) { std::cerr << "missing tree" << std::endl; f->Close(); return false; }
 
-    // Local clones of the reweight hists for this child process.
     TH1D* h_vz  = h_vz_ratio_proto  ? static_cast<TH1D*>(h_vz_ratio_proto ->Clone("h_vz_ratio_local")) : nullptr;
     TH1D* h_mbd = h_mbd_ratio_proto ? static_cast<TH1D*>(h_mbd_ratio_proto->Clone("h_mbd_ratio_local")) : nullptr;
     if (h_vz)  h_vz ->SetDirectory(nullptr);
     if (h_mbd) h_mbd->SetDirectory(nullptr);
 
     t->SetBranchStatus("*", 0);
-    for (const char* b : {"vz","truthvz","mbd_charge_sum","mbd_nhits_north","mbd_nhits_south",
+    for (const char* b : {"vz","truthvz","mbd_charge_sum","centbin","mbd_nhits_north","mbd_nhits_south",
                           "weight","isdijet","totaltruth_et",
-                          "nJetsReco","jet_reco_e","jet_reco_pt_calib","jet_reco_eta","jet_reco_phi",
-                          "nJetsTruth","jet_truth_pt","jet_truth_eta","jet_truth_phi"}) {
+                          "nJetsReco_r04","jet_reco_r04_e","jet_reco_r04_pt_calib","jet_reco_r04_eta","jet_reco_r04_phi",
+                          "nJetsTruth_r04","jet_truth_r04_pt","jet_truth_r04_eta","jet_truth_r04_phi"}) {
         t->SetBranchStatus(b, 1);
     }
 
     Float_t vz, truthvz, mbd_charge_sum, totaltruth_et;
+    Int_t   centbin;
     Double_t weight;
     Short_t mbd_nhits_north, mbd_nhits_south;
-    Bool_t  isdijet;
+    static constexpr int kNRLoc = 6;
+    Bool_t  isdijet[kNRLoc];
     Int_t   nJetsReco, nJetsTruth;
     Float_t jet_reco_e[300], jet_reco_pt_calib[300], jet_reco_eta[300], jet_reco_phi[300];
     Float_t jet_truth_pt[300], jet_truth_eta[300], jet_truth_phi[300];
 
-    t->SetBranchAddress("vz",                &vz);
-    t->SetBranchAddress("truthvz",           &truthvz);
-    t->SetBranchAddress("mbd_charge_sum",    &mbd_charge_sum);
-    t->SetBranchAddress("mbd_nhits_north",   &mbd_nhits_north);
-    t->SetBranchAddress("mbd_nhits_south",   &mbd_nhits_south);
-    t->SetBranchAddress("weight",            &weight);
-    t->SetBranchAddress("totaltruth_et",     &totaltruth_et);
-    t->SetBranchAddress("isdijet",           &isdijet);
-    t->SetBranchAddress("nJetsReco",         &nJetsReco);
-    t->SetBranchAddress("jet_reco_e",        jet_reco_e);
-    t->SetBranchAddress("jet_reco_pt_calib", jet_reco_pt_calib);
-    t->SetBranchAddress("jet_reco_eta",      jet_reco_eta);
-    t->SetBranchAddress("jet_reco_phi",      jet_reco_phi);
-    t->SetBranchAddress("nJetsTruth",        &nJetsTruth);
-    t->SetBranchAddress("jet_truth_pt",      jet_truth_pt);
-    t->SetBranchAddress("jet_truth_eta",     jet_truth_eta);
-    t->SetBranchAddress("jet_truth_phi",     jet_truth_phi);
+    t->SetBranchAddress("vz",                     &vz);
+    t->SetBranchAddress("truthvz",                &truthvz);
+    t->SetBranchAddress("mbd_charge_sum",         &mbd_charge_sum);
+    t->SetBranchAddress("centbin",                &centbin);
+    t->SetBranchAddress("mbd_nhits_north",        &mbd_nhits_north);
+    t->SetBranchAddress("mbd_nhits_south",        &mbd_nhits_south);
+    t->SetBranchAddress("weight",                 &weight);
+    t->SetBranchAddress("totaltruth_et",          &totaltruth_et);
+    t->SetBranchAddress("isdijet",                isdijet);
+    t->SetBranchAddress("nJetsReco_r04",          &nJetsReco);
+    t->SetBranchAddress("jet_reco_r04_e",         jet_reco_e);
+    t->SetBranchAddress("jet_reco_r04_pt_calib",  jet_reco_pt_calib);
+    t->SetBranchAddress("jet_reco_r04_eta",       jet_reco_eta);
+    t->SetBranchAddress("jet_reco_r04_phi",       jet_reco_phi);
+    t->SetBranchAddress("nJetsTruth_r04",         &nJetsTruth);
+    t->SetBranchAddress("jet_truth_r04_pt",       jet_truth_pt);
+    t->SetBranchAddress("jet_truth_r04_eta",      jet_truth_eta);
+    t->SetBranchAddress("jet_truth_r04_phi",      jet_truth_phi);
 
     const Long64_t nentries = t->GetEntries();
     if (end > nentries) end = nentries;
@@ -197,29 +178,26 @@ bool run_range(Long64_t start, Long64_t end, HistSet& hs,
             std::cout << "[pid " << getpid() << "] entry " << i << "/" << nentries << std::endl;
         }
 
-        if (applyDijetCut && !isdijet) continue;
+        if (applyDijetCut && !isdijet[1 /* r04 */]) continue;
 
-        const bool vertex_exists = (vz > -990.0f);
+        const bool vertex_exists = (vz > -990.0);
         const bool mbd_coinc = vertex_exists && (mbd_nhits_north > 0) && (mbd_nhits_south > 0);
 
-        // Weight #1: calo-ET truth-smear. Then vz and MBD data/MC ratios.
         const double w_calo = GetTruthSumETSmearWeight(static_cast<double>(totaltruth_et));
         const double w_event = static_cast<double>(weight) * w_calo
                              * get_hist_weight_local(h_vz,  truthvz)
-                             * get_hist_weight_local(h_mbd, mbd_charge_sum * mbd_q_scale);
+                             * get_hist_weight_local(h_mbd, centbin + 0.5);
         if (!(w_event > 0.0) || !std::isfinite(w_event)) continue;
 
         // Leading reco jet (max E, |eta|<0.7).
         int leadidx = -1;
-        float maxe = -1.0f;
+        float maxe = -1.0;
         for (int ir = 0; ir < nJetsReco; ++ir) {
-            if (std::abs(jet_reco_eta[ir]) >= 0.7f) continue;
+            if (std::abs(jet_reco_eta[ir]) >= 0.7) continue;
             if (jet_reco_e[ir] > maxe) { maxe = jet_reco_e[ir]; leadidx = ir; }
         }
         if (leadidx < 0) continue;
 
-        // Truth match for the leading jet only.
-        // Coinc events: full ΔR<0.3. No-coinc events: |Δφ|<0.3 (η unreliable).
         int   bestit   = -1;
         float bestdist = kMatchDR;
         for (int it = 0; it < nJetsTruth; ++it) {
@@ -235,14 +213,13 @@ bool run_range(Long64_t start, Long64_t end, HistSet& hs,
             }
             if (dist < bestdist) { bestdist = static_cast<float>(dist); bestit = it; }
         }
-        // If a truth match is found, JER-smear; otherwise (fake jet) keep
-        // the raw reco values and still count the event.
         double e_smear, pt_smear;
         if (bestit >= 0) {
             const double truth_pt = jet_truth_pt[bestit];
             const double truth_e  = truth_pt * std::cosh(jet_truth_eta[bestit]);
-            const double sig_e    = kAdditionalJERSmear * truth_e;
-            const double sig_pt   = kAdditionalJERSmear * truth_pt;
+            const double f_jer    = jer_smear_frac(truth_pt, 0);
+            const double sig_e    = f_jer * truth_e;
+            const double sig_pt   = f_jer * truth_pt;
             e_smear  = static_cast<double>(jet_reco_e[leadidx])        + rng.Gaus(0.0, sig_e);
             pt_smear = static_cast<double>(jet_reco_pt_calib[leadidx]) + rng.Gaus(0.0, sig_pt);
             if (e_smear  < 0.0) e_smear  = 0.0;
@@ -252,8 +229,7 @@ bool run_range(Long64_t start, Long64_t end, HistSet& hs,
             pt_smear = jet_reco_pt_calib[leadidx];
         }
 
-        // Use MC-scaled MBD-charge centrality binning (FindCentBinMC), same as Unfolding.
-        const int cb = FindCentBinMC(mbd_charge_sum);
+        const int cb = FindCentBinMC(centbin);
 
         hs.hdenall[nCentBins]   ->Fill(e_smear,  w_event);
         hs.hdenall_pt[nCentBins]->Fill(pt_smear, w_event);

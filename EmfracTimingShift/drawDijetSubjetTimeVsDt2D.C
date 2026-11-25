@@ -1,9 +1,3 @@
-// 2D plots of jet MBD time (after emfrac timing-shift correction) vs dijet Δt,
-// for dijet1 selection, per (centrality, jet pT bin).
-// Fills follow the emcalfrac convention: loop over ALL subjets in each dijet
-// event, bin by each subjet's own JES-corrected calib pT. dt is the per-event
-// leading - subleading Δt (same dt value used for every subjet in that event).
-// Outputs: dijet1_jet12/c_dijet1_subjet_time_vs_dt_cent{ic}_pt{ip}_isMB{0,1}.pdf
 #include "TCanvas.h"
 #include "TFile.h"
 #include "TF1.h"
@@ -19,6 +13,9 @@
 #include <memory>
 #include <string>
 #include <vector>
+
+#include <sys/wait.h>
+#include <unistd.h>
 
 #include "/sphenix/user/jpark4/Utility/commonUtility.h"
 #include "/sphenix/user/jpark4/Utility/Style_jaebeom.h"
@@ -74,7 +71,7 @@ int find_timing_ptbin(double pt, bool isMB)
   return -1;
 }
 
-std::unique_ptr<TF1> load_timing_correction_fit(bool isMB)
+std::unique_ptr<TF1> load_timing_correction_fit(bool isMB, int r)
 {
   const std::string path = get_correction_root_path(isMB);
   std::unique_ptr<TFile> fin(TFile::Open(path.c_str(), "READ"));
@@ -82,23 +79,24 @@ std::unique_ptr<TF1> load_timing_correction_fit(bool isMB)
     std::cerr << "Cannot open correction file: " << path << std::endl;
     return nullptr;
   }
-  TF1 *fit = dynamic_cast<TF1 *>(fin->Get("f_timing_shift_dijet1"));
+  const char *rs = kJetRSuffix[r];
+  TF1 *fit = dynamic_cast<TF1 *>(fin->Get(Form("f_timing_shift_dijet1_%s", rs)));
   if (!fit) {
-    std::cerr << "Cannot find f_timing_shift_dijet1 in " << path << std::endl;
+    std::cerr << "Cannot find f_timing_shift_dijet1_" << rs << " in " << path << std::endl;
     return nullptr;
   }
-  std::unique_ptr<TF1> clone(static_cast<TF1 *>(fit->Clone("f_timing_shift_dijet1_loaded")));
+  std::unique_ptr<TF1> clone(static_cast<TF1 *>(fit->Clone(Form("f_timing_shift_dijet1_%s_loaded", rs))));
   return clone;
 }
 
-int find_jet_sub_index(double target_eta, double target_phi)
+int find_jet_sub_index(int r, double target_eta, double target_phi)
 {
   constexpr double kTol = 1e-3;
   int best = -1;
   double best_dr2 = kTol * kTol;
-  for (int j = 0; j < nJetsSub; ++j) {
-    const double deta = jet_sub_eta[j] - target_eta;
-    double dphi = jet_sub_phi[j] - target_phi;
+  for (int j = 0; j < nJetsSub[r]; ++j) {
+    const double deta = jet_sub_eta[r][j] - target_eta;
+    double dphi = jet_sub_phi[r][j] - target_phi;
     if (dphi >  M_PI) dphi -= 2.0 * M_PI;
     if (dphi < -M_PI) dphi += 2.0 * M_PI;
     const double dr2 = deta * deta + dphi * dphi;
@@ -114,18 +112,12 @@ void setup_tree(TTree *tree)
 {
   jettreesetup(tree, false);
   tree->SetBranchStatus("*", 0);
-  const std::vector<const char *> needed = {
+  const std::vector<const char *> common = {
       "vz",
+      "centbin",
       "mbd_charge_sum",
       "mbd_nhits_south",
       "mbd_nhits_north",
-      "nJets",
-      "nJetsSub",
-      "jet_sub_eta",
-      "jet_sub_phi",
-      "jet_sub_calib_pt",
-      "jet_sub_mbd_time",
-      "jet_sub_emcalfrac",
       "isdijet",
       "leading_subjet_eta",
       "leading_subjet_phi",
@@ -135,15 +127,29 @@ void setup_tree(TTree *tree)
       "subleading_subjet_phi",
       "subleading_subjet_mbd_time",
       "subleading_subjet_pt_calib"};
-  for (const char *b : needed) {
+  for (const char *b : common) {
     if (tree->GetBranch(b)) tree->SetBranchStatus(b, 1);
+  }
+  for (int r = 0; r < kNR; ++r) {
+    const char *s = kJetRSuffix[r];
+    const std::vector<const char *> per_r = {
+        Form("nJetsSub_%s", s),
+        Form("jet_sub_%s_eta", s),
+        Form("jet_sub_%s_phi", s),
+        Form("jet_sub_%s_calib_pt", s),
+        Form("jet_sub_%s_mbd_time", s),
+        Form("jet_sub_%s_emcalfrac", s)};
+    for (const char *b : per_r) {
+      if (tree->GetBranch(b)) tree->SetBranchStatus(b, 1);
+    }
   }
 }
 
 void draw_time_vs_dt_plots(
     std::vector<std::vector<std::unique_ptr<TH2D>>> &h2,
     const std::vector<std::vector<long>> &n_filled,
-    bool isMB)
+    bool isMB,
+    int r)
 {
   const double *ptbins = get_ptbins(isMB);
   const int nptbins = get_n_ptbins(isMB);
@@ -156,8 +162,8 @@ void draw_time_vs_dt_plots(
       if (!h || h->Integral() <= 0) continue;
 
       const std::string cname =
-          Form("c_dijet1_subjet_time_vs_dt_cent%d_pt%d_isMB%d",
-               ic, ip, isMB ? 1 : 0);
+          Form("c_dijet1_subjet_time_vs_dt_cent%d_pt%d_isMB%d_%s",
+               ic, ip, isMB ? 1 : 0, kJetRSuffix[r]);
       TCanvas canvas(cname.c_str(), "", 760, 620);
       canvas.cd();
       canvas.SetTicks(1, 1);
@@ -192,25 +198,30 @@ void draw_time_vs_dt_plots(
       drawText("#bf{#it{sPHENIX}} Internal", xpos, ypos, 1, 18);
       drawText("O+O #kern[-0.34]{#sqrt{s_{NN}}} = 200 GeV", xpos, ypos - ydiff, 1, 18);
       drawText(Form("Cent. %s", cent_str[ic].c_str()), xpos, ypos - 2 * ydiff, 1, 14);
-      drawText(Form("|#eta^{jet}| < %.1f", jet_eta_cut), xpos, ypos - 3 * ydiff, 1, 14);
+      drawText(Form("|#eta^{jet}| < %.1f", jet_eta_cut_r[r]), xpos, ypos - 3 * ydiff, 1, 14);
       drawText("dijet1 selection", xpos, ypos - 4 * ydiff, 1, 14);
       drawText("t^{corr} applied", xpos, ypos - 5 * ydiff, 1, 14);
       drawText(Form("%.0f < p_{T}^{lead jet} < %.0f GeV", ptbins[ip], ptbins[ip + 1]),
                xpos, ypos - 6 * ydiff, 1, 14);
       drawText(Form("Trigger: %s", get_trigger_string(isMB).c_str()),
                xpos, ypos - 7 * ydiff, 1, 14);
-      drawText(Form("N = %ld", n_filled[ic][ip]),
+      drawText(Form("anti-k_{T} R = %.1f", kJetR[r]),
                xpos, ypos - 8 * ydiff, 1, 14);
+      drawText(Form("N = %ld", n_filled[ic][ip]),
+               xpos, ypos - 9 * ydiff, 1, 14);
 
       canvas.SaveAs(Form("%s/%s.pdf", plot_dir.c_str(), cname.c_str()));
     }
   }
 }
 
-void run_time_vs_dt(bool isMB)
+void run_time_vs_dt(bool isMB, int nworkers)
 {
-  auto fit = load_timing_correction_fit(isMB);
-  if (!fit) return;
+  std::vector<std::unique_ptr<TF1>> fits(kNR);
+  for (int r = 0; r < kNR; ++r) {
+    fits[r] = load_timing_correction_fit(isMB, r);
+    if (!fits[r]) return;
+  }
 
   std::unique_ptr<TFile> fin(TFile::Open(get_input_path(isMB).c_str(), "READ"));
   if (!fin || fin->IsZombie()) {
@@ -226,52 +237,122 @@ void run_time_vs_dt(bool isMB)
 
   const int nptbins = get_n_ptbins(isMB);
 
-  std::vector<std::vector<std::unique_ptr<TH2D>>> h2(nCentBins);
-  std::vector<std::vector<long>> n_filled(nCentBins, std::vector<long>(nptbins, 0));
-  for (int ic = 0; ic < nCentBins; ++ic) {
-    h2[ic].reserve(nptbins);
-    for (int ip = 0; ip < nptbins; ++ip) {
-      h2[ic].emplace_back(new TH2D(
-          Form("h_dijet1_subjet_time_vs_dt_cent%d_pt%d_isMB%d",
-               ic, ip, isMB ? 1 : 0),
-          "",
-          kNDtBins, kDtMin, kDtMax,
-          kNTBins,  kTMin,  kTMax));
-      h2[ic].back()->SetDirectory(nullptr);
-      h2[ic].back()->Sumw2();
+  // h2[r][cent][pt]
+  std::vector<std::vector<std::vector<std::unique_ptr<TH2D>>>> h2(kNR);
+  std::vector<std::vector<std::vector<long>>> n_filled(
+      kNR, std::vector<std::vector<long>>(nCentBins, std::vector<long>(nptbins, 0)));
+  for (int r = 0; r < kNR; ++r) {
+    h2[r].resize(nCentBins);
+    for (int ic = 0; ic < nCentBins; ++ic) {
+      h2[r][ic].reserve(nptbins);
+      for (int ip = 0; ip < nptbins; ++ip) {
+        h2[r][ic].emplace_back(new TH2D(
+            Form("h_dijet1_subjet_time_vs_dt_cent%d_pt%d_isMB%d_%s",
+                 ic, ip, isMB ? 1 : 0, kJetRSuffix[r]),
+            "",
+            kNDtBins, kDtMin, kDtMax,
+            kNTBins,  kTMin,  kTMax));
+        h2[r][ic].back()->SetDirectory(nullptr);
+        h2[r][ic].back()->Sumw2();
+      }
     }
   }
 
   const Long64_t nentries = tree->GetEntries();
-  for (Long64_t ie = 0; ie < nentries; ++ie) {
-    tree->GetEntry(ie);
-    if (ie % 200000 == 0) {
-      std::cout << "Entry " << ie << " / " << nentries
-                << " (isMB=" << isMB << ")" << std::endl;
-    }
-    if (!PassAnalysisEventCut(vz, mbd_nhits_south, mbd_nhits_north, mbd_charge_sum)) continue;
-    const int icent = FindCentBin(mbd_charge_sum);
-    if (icent < 0) continue;
-    if (!isdijet) continue;
 
-    const int jlead = find_jet_sub_index(leading_subjet_eta, leading_subjet_phi);
-    const int jsub  = find_jet_sub_index(subleading_subjet_eta, subleading_subjet_phi);
-    const double shift_lead = (jlead >= 0) ? fit->Eval(jet_sub_emcalfrac[jlead]) : 0.0;
-    const double shift_sub  = (jsub  >= 0) ? fit->Eval(jet_sub_emcalfrac[jsub])  : 0.0;
-    const double t_lead_evt = leading_subjet_mbd_time    - shift_lead;
-    const double t_sub_evt  = subleading_subjet_mbd_time - shift_sub;
-    const double dt = t_lead_evt - t_sub_evt;
-
-    for (int j = 0; j < nJetsSub; ++j) {
-      if (std::abs(jet_sub_eta[j]) >= jet_eta_cut) continue;
-      const int ipt = find_timing_ptbin(
-          ApplyOOInSituJESCorrection(jet_sub_calib_pt[j]), isMB);
-      if (ipt < 0) continue;
-      const double t_j = jet_sub_mbd_time[j] - fit->Eval(jet_sub_emcalfrac[j]);
-      h2[icent][ipt]->Fill(dt, t_j);
-      n_filled[icent][ipt] += 1;
+  auto fill_range = [&](const Long64_t first, const Long64_t last, const char *outname) {
+    std::unique_ptr<TFile> fw(TFile::Open(get_input_path(isMB).c_str(), "READ"));
+    if (!fw || fw->IsZombie()) { std::cerr << "worker cannot open input" << std::endl; _exit(1); }
+    TTree *tw = dynamic_cast<TTree *>(fw->Get("tree"));
+    if (!tw) { std::cerr << "worker cannot find tree" << std::endl; _exit(1); }
+    setup_tree(tw);
+    std::vector<std::vector<std::vector<std::unique_ptr<TH2D>>>> hw(kNR);
+    for (int r = 0; r < kNR; ++r) {
+      hw[r].resize(nCentBins);
+      for (int ic = 0; ic < nCentBins; ++ic) {
+        hw[r][ic].reserve(nptbins);
+        for (int ip = 0; ip < nptbins; ++ip) {
+          hw[r][ic].emplace_back(new TH2D(
+              Form("h_dijet1_subjet_time_vs_dt_cent%d_pt%d_isMB%d_%s",
+                   ic, ip, isMB ? 1 : 0, kJetRSuffix[r]),
+              "", kNDtBins, kDtMin, kDtMax, kNTBins, kTMin, kTMax));
+          hw[r][ic].back()->SetDirectory(nullptr);
+          hw[r][ic].back()->Sumw2();
+        }
+      }
     }
+    for (Long64_t ie = first; ie < last; ++ie) {
+      tw->GetEntry(ie);
+      if (ie % 1000000 == 0) {
+        std::cout << "Entry " << ie << " / " << last << " (isMB=" << isMB << ")" << std::endl;
+      }
+      if (!PassAnalysisEventCut(vz, mbd_nhits_south, mbd_nhits_north, mbd_charge_sum)) continue;
+      const int icent = FindCentBin(centbin);
+      if (icent < 0) continue;
+
+      for (int r = 0; r < kNR; ++r) {
+        if (!isdijet[r]) continue;
+
+        const int jlead = find_jet_sub_index(r, leading_subjet_eta[r], leading_subjet_phi[r]);
+        const int jsub  = find_jet_sub_index(r, subleading_subjet_eta[r], subleading_subjet_phi[r]);
+        const double shift_lead = (jlead >= 0) ? fits[r]->Eval(jet_sub_emcalfrac[r][jlead]) : 0.0;
+        const double shift_sub  = (jsub  >= 0) ? fits[r]->Eval(jet_sub_emcalfrac[r][jsub])  : 0.0;
+        const double t_lead_evt = leading_subjet_mbd_time[r]    - shift_lead;
+        const double t_sub_evt  = subleading_subjet_mbd_time[r] - shift_sub;
+        const double dt = t_lead_evt - t_sub_evt;
+
+        for (int j = 0; j < nJetsSub[r]; ++j) {
+          if (std::abs(jet_sub_eta[r][j]) >= jet_eta_cut_r[r]) continue;
+          const int ipt = find_timing_ptbin(
+              ApplyOOInSituJESCorrection(jet_sub_calib_pt[r][j], r), isMB);
+          if (ipt < 0) continue;
+          const double t_j = jet_sub_mbd_time[r][j] - fits[r]->Eval(jet_sub_emcalfrac[r][j]);
+          hw[r][icent][ipt]->Fill(dt, t_j);
+        }
+      }
+    }
+    TFile *fo = TFile::Open(outname, "RECREATE");
+    for (int r = 0; r < kNR; ++r)
+      for (int ic = 0; ic < nCentBins; ++ic)
+        for (int ip = 0; ip < nptbins; ++ip) hw[r][ic][ip]->Write();
+    fo->Close();
+  };
+
+  if (nworkers < 1) nworkers = 1;
+  const Long64_t per_worker = (nentries + nworkers - 1) / nworkers;
+  std::vector<std::string> parts;
+  std::vector<pid_t> pids;
+  for (int w = 0; w < nworkers; ++w) {
+    const Long64_t a = static_cast<Long64_t>(w) * per_worker;
+    const Long64_t b = std::min(nentries, a + per_worker);
+    if (a >= b) break;
+    const std::string out = Form("tmp_tvsdt_isMB%d_w%03d.root", isMB ? 1 : 0, w);
+    parts.push_back(out);
+    const pid_t pid = fork();
+    if (pid == 0) { fill_range(a, b, out.c_str()); _exit(0); }
+    if (pid < 0) { std::cerr << "fork failed" << std::endl; return; }
+    pids.push_back(pid);
   }
+  bool ok = true;
+  for (pid_t pid : pids) { int st = 0; waitpid(pid, &st, 0); if (!WIFEXITED(st) || WEXITSTATUS(st) != 0) ok = false; }
+  if (!ok) { std::cerr << "a worker failed" << std::endl; return; }
+
+  for (const std::string &part : parts) {
+    TFile *fp = TFile::Open(part.c_str(), "READ");
+    if (!fp || fp->IsZombie()) { std::cerr << "cannot open partial file " << part << std::endl; return; }
+    for (int r = 0; r < kNR; ++r) {
+      for (int ic = 0; ic < nCentBins; ++ic) {
+        for (int ip = 0; ip < nptbins; ++ip) {
+          TH2D *hp = dynamic_cast<TH2D *>(fp->Get(h2[r][ic][ip]->GetName()));
+          if (!hp) { std::cerr << "missing histogram in " << part << std::endl; return; }
+          h2[r][ic][ip]->Add(hp);
+          n_filled[r][ic][ip] += static_cast<long>(hp->GetEntries());
+        }
+      }
+    }
+    fp->Close();
+  }
+  for (const std::string &part : parts) gSystem->Unlink(part.c_str());
 
   const std::string plot_dir = get_plot_dir(isMB);
   gSystem->mkdir(plot_dir.c_str(), true);
@@ -280,14 +361,18 @@ void run_time_vs_dt(bool isMB)
       Form("%s/h_dijet1_subjet_time_vs_dt_isMB%d.root",
            plot_dir.c_str(), isMB ? 1 : 0);
   TFile fout(out_root.c_str(), "RECREATE");
-  for (int ic = 0; ic < nCentBins; ++ic) {
-    for (int ip = 0; ip < nptbins; ++ip) {
-      h2[ic][ip]->Write();
+  for (int r = 0; r < kNR; ++r) {
+    for (int ic = 0; ic < nCentBins; ++ic) {
+      for (int ip = 0; ip < nptbins; ++ip) {
+        h2[r][ic][ip]->Write();
+      }
     }
   }
   fout.Close();
 
-  draw_time_vs_dt_plots(h2, n_filled, isMB);
+  for (int r = 0; r < kNR; ++r) {
+    draw_time_vs_dt_plots(h2[r], n_filled[r], isMB, r);
+  }
 }
 
 void redraw_from_cached(bool isMB)
@@ -301,40 +386,41 @@ void redraw_from_cached(bool isMB)
     std::cerr << "Cannot open cached file: " << in_root << std::endl;
     return;
   }
-  std::vector<std::vector<std::unique_ptr<TH2D>>> h2(nCentBins);
-  std::vector<std::vector<long>> n_filled(nCentBins, std::vector<long>(nptbins, 0));
-  for (int ic = 0; ic < nCentBins; ++ic) {
-    h2[ic].reserve(nptbins);
-    for (int ip = 0; ip < nptbins; ++ip) {
-      TH2D *src = dynamic_cast<TH2D *>(fin->Get(
-          Form("h_dijet1_subjet_time_vs_dt_cent%d_pt%d_isMB%d",
-               ic, ip, isMB ? 1 : 0)));
-      if (!src) {
-        std::cerr << "Missing hist for cent" << ic << " pt" << ip << std::endl;
-        h2[ic].emplace_back(nullptr);
-        continue;
+  for (int r = 0; r < kNR; ++r) {
+    std::vector<std::vector<std::unique_ptr<TH2D>>> h2(nCentBins);
+    std::vector<std::vector<long>> n_filled(nCentBins, std::vector<long>(nptbins, 0));
+    for (int ic = 0; ic < nCentBins; ++ic) {
+      h2[ic].reserve(nptbins);
+      for (int ip = 0; ip < nptbins; ++ip) {
+        TH2D *src = dynamic_cast<TH2D *>(fin->Get(
+            Form("h_dijet1_subjet_time_vs_dt_cent%d_pt%d_isMB%d_%s",
+                 ic, ip, isMB ? 1 : 0, kJetRSuffix[r])));
+        if (!src) {
+          std::cerr << "Missing hist for " << kJetRSuffix[r]
+                    << " cent" << ic << " pt" << ip << std::endl;
+          h2[ic].emplace_back(nullptr);
+          continue;
+        }
+        std::unique_ptr<TH2D> clone(static_cast<TH2D *>(src->Clone()));
+        clone->SetDirectory(nullptr);
+        n_filled[ic][ip] = static_cast<long>(clone->GetEntries());
+        h2[ic].emplace_back(std::move(clone));
       }
-      std::unique_ptr<TH2D> clone(static_cast<TH2D *>(src->Clone()));
-      clone->SetDirectory(nullptr);
-      n_filled[ic][ip] = static_cast<long>(clone->GetEntries());
-      h2[ic].emplace_back(std::move(clone));
     }
+    draw_time_vs_dt_plots(h2, n_filled, isMB, r);
   }
-  draw_time_vs_dt_plots(h2, n_filled, isMB);
 }
 
 }  // namespace
 
-void drawDijetSubjetTimeVsDt2D(int trigger_mode = 0, bool redraw_only = false)
+void drawDijetSubjetTimeVsDt2D(int trigger_mode = 0, bool redraw_only = false, int nworkers = 60)
 {
-  // trigger_mode: 0 = jet12 only, 1 = MB only, 2 = both
-  // redraw_only: skip the event loop and re-draw from cached
   gStyle->SetOptStat(0);
   gStyle->SetPalette(kBird);
 
-  auto run = [redraw_only](bool isMB) {
+  auto run = [redraw_only, nworkers](bool isMB) {
     if (redraw_only) redraw_from_cached(isMB);
-    else             run_time_vs_dt(isMB);
+    else             run_time_vs_dt(isMB, nworkers);
   };
 
   if (trigger_mode == 0 || trigger_mode == 2) run(false);

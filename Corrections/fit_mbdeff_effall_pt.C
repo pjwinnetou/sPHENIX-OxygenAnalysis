@@ -23,10 +23,6 @@
 #include "../Headers/basicplotutils.h"
 #include "eff_kbjeffrey_helper.h"
 
-// pT-binned twin of fit_mbdeff_effall.C. Reads heffall_pt_* + hdenall_pt_* hists
-// (which dombdeff fills using jet_sub_calib_pt) and produces fits + per-cent PDFs
-// vs calibrated subjet pT. Same pol1-only fit, same plotting style.
-
 namespace
 {
   constexpr const char* kInputFile =
@@ -85,7 +81,6 @@ namespace
   TF1* fit_linear(TGraph* graph, double xmin, double xmax, const char* name)
   {
     if (!graph || graph->GetN() < 2) return nullptr;
-    // Peripheral (cent3): pol0; all other centrality bins keep pol1.
     const bool use_pol0 = std::string(name).find("cent3") != std::string::npos;
     TF1* fit = use_pol0 ? new TF1(name, "[0]", xmin, xmax)
                         : new TF1(name, "[0] + [1]*x", xmin, xmax);
@@ -134,8 +129,6 @@ namespace
       linear->SetLineColor(kBlue + 1);
       linear->SetLineWidth(best == linear ? 3 : 2);
       linear->SetLineStyle(best == linear ? 1 : 2);
-      // Keep the TF1's fit range (no SetRange override) so the line stops at
-      // the actual fit boundary instead of extrapolating in cent3.
       linear->Draw("same");
     }
 

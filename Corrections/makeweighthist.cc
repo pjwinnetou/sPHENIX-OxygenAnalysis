@@ -3,6 +3,9 @@
 #include <limits>
 #include <string>
 #include <vector>
+#include <functional>
+#include <sys/wait.h>
+#include <unistd.h>
 
 #include "TCanvas.h"
 #include "TFile.h"
@@ -33,6 +36,7 @@ namespace
   constexpr double kVzPlotMax = 60.0;
   constexpr double kVzJetPtMin = 12.0;
   constexpr double kVzJetEtaMax = 0.7;
+  constexpr int kR04Idx = 1;
   struct FitChoice
   {
     TF1* best = nullptr;
@@ -45,9 +49,9 @@ namespace
 
   bool has_selected_data_jet()
   {
-    for (int j = 0; j < nJets; ++j) {
-      if (jet_pt[j] <= kVzJetPtMin) continue;
-      if (std::abs(jet_eta[j]) >= kVzJetEtaMax) continue;
+    for (int j = 0; j < nJetsSub[kR04Idx]; ++j) {
+      if (jet_sub_pt[kR04Idx][j] <= kVzJetPtMin) continue;
+      if (std::abs(jet_sub_eta[kR04Idx][j]) >= kVzJetEtaMax) continue;
       return true;
     }
     return false;
@@ -55,9 +59,9 @@ namespace
 
   bool has_selected_mc_jet()
   {
-    for (int j = 0; j < nJetsReco; ++j) {
-      if (jet_reco_pt[j] <= kVzJetPtMin) continue;
-      if (std::abs(jet_reco_eta[j]) >= kVzJetEtaMax) continue;
+    for (int j = 0; j < nJetsReco[kR04Idx]; ++j) {
+      if (jet_reco_pt[kR04Idx][j] <= kVzJetPtMin) continue;
+      if (std::abs(jet_reco_eta[kR04Idx][j]) >= kVzJetEtaMax) continue;
       return true;
     }
     return false;
@@ -696,14 +700,219 @@ void redraw_makeweighthist(bool isMB = false, bool applyDijetCut = true,
   delete hVzRatio;
 }
 
+namespace
+{
+  bool mwh_run_workers(const int nthreads, const std::string& prefix, const std::string& merged,
+                       const std::function<bool(int, const std::string&)>& body)
+  {
+    std::vector<pid_t> pids;
+    for (int i = 0; i < nthreads; ++i) {
+      const std::string partial = Form("%s_thread%d.root", prefix.c_str(), i);
+      const pid_t pid = fork();
+      if (pid == 0) {
+        const bool ok = body(i, partial);
+        _exit(ok ? 0 : 1);
+      } else if (pid < 0) {
+        std::cerr << "makeweighthist: fork failed" << std::endl;
+        return false;
+      }
+      pids.push_back(pid);
+    }
+    bool all_success = true;
+    for (pid_t pid : pids) {
+      int status = 0;
+      if (waitpid(pid, &status, 0) == -1 || !WIFEXITED(status) || WEXITSTATUS(status) != 0) {
+        std::cerr << "makeweighthist: worker " << pid << " failed" << std::endl;
+        all_success = false;
+      }
+    }
+    if (!all_success) return false;
+    const std::string merge_cmd = Form("hadd -d $TMPDIR -f %s %s_thread*.root", merged.c_str(), prefix.c_str());
+    std::cout << "Merging worker files: " << merge_cmd << std::endl;
+    if (system(merge_cmd.c_str()) != 0) {
+      std::cerr << "makeweighthist: hadd failed" << std::endl;
+      return false;
+    }
+    system(Form("rm %s_thread*.root", prefix.c_str()));
+    return true;
+  }
+
+  void mwh_entry_range(const Long64_t n, const int ithread, const int nthreads, Long64_t& start, Long64_t& end)
+  {
+    const Long64_t per = n / nthreads;
+    start = ithread * per;
+    end = (ithread == nthreads - 1) ? n : (ithread + 1) * per;
+  }
+
+  bool mwh_vz_worker(const bool isMB, const bool applyDijetCut, const int ithread, const int nthreads,
+                     const std::string& partial)
+  {
+    TH1D *hDataVz = new TH1D("h_vz_data", ";v_{z} [cm];counts", 76, -152, 152);
+    hDataVz->SetDirectory(nullptr);
+    hDataVz->Sumw2();
+    TH1D *hMCVz = new TH1D("h_vz_mc", ";v_{z} [cm];counts", 76, -152, 152);
+    hMCVz->SetDirectory(nullptr);
+    hMCVz->Sumw2();
+
+    const char* data_tree_path = isMB ? "../Skimmer/outree_skimjet_data_trigger_MB_merged.root"
+                                      : "../Skimmer/outree_skimjet_data_trigger_jet12_merged.root";
+    TFile* fDataTree = TFile::Open(data_tree_path, "READ");
+    if (!fDataTree || fDataTree->IsZombie()) {
+      std::cerr << "Failed to open data tree file " << data_tree_path << std::endl;
+      return false;
+    }
+    TTree* dataTree = static_cast<TTree*>(fDataTree->Get("tree"));
+    if (!dataTree) {
+      std::cerr << "Failed to get tree from " << data_tree_path << std::endl;
+      fDataTree->Close();
+      return false;
+    }
+    jettreesetup(dataTree, false);
+    Long64_t start = 0, end = 0;
+    mwh_entry_range(dataTree->GetEntries(), ithread, nthreads, start, end);
+    for (Long64_t i = start; i < end; ++i) {
+      dataTree->GetEntry(i);
+      if ((i - start) % 100000 == 0) {
+        std::cout << "Thread " << ithread << " loop 0 (data vz): " << (i - start) << " / " << (end - start) << std::endl;
+      }
+      if (!PassAnalysisEventCut(vz, mbd_nhits_south, mbd_nhits_north, mbd_charge_sum)) continue;
+      if (!has_selected_data_jet()) continue;
+      if (applyDijetCut && !isdijet[kR04Idx]) continue;
+      hDataVz->Fill(vz);
+    }
+    fDataTree->Close();
+
+    TFile *fMC = TFile::Open("../TTrees/MC/outree_skimjet_inclusive_merged.root", "READ");
+    if (!fMC || fMC->IsZombie()) {
+      std::cerr << "Failed to open ../TTrees/MC/outree_skimjet_inclusive_merged.root" << std::endl;
+      return false;
+    }
+    TTree *tree = static_cast<TTree *>(fMC->Get("tree"));
+    if (!tree) {
+      std::cerr << "Failed to get tree from ../TTrees/MC/outree_skimjet_inclusive_merged.root" << std::endl;
+      fMC->Close();
+      return false;
+    }
+    jettreesetup(tree, true);
+    mwh_entry_range(tree->GetEntries(), ithread, nthreads, start, end);
+    for (Long64_t i = start; i < end; ++i) {
+      tree->GetEntry(i);
+      if ((i - start) % 100000 == 0) {
+        std::cout << "Thread " << ithread << " loop 1 (MC vz): " << (i - start) << " / " << (end - start) << std::endl;
+      }
+      if (!PassAnalysisEventCut(vz, mbd_nhits_south, mbd_nhits_north, mbd_charge_sum)) continue;
+      if (!has_selected_mc_jet()) continue;
+      if (applyDijetCut && !isdijet[kR04Idx]) continue;
+      const double w_calo = GetTruthSumETSmearWeight(totaltruth_et);
+      double totalweight = weight * w_calo;
+      hMCVz->Fill(vz, totalweight);
+    }
+    fMC->Close();
+
+    TFile fout(partial.c_str(), "RECREATE");
+    hDataVz->Write();
+    hMCVz->Write();
+    fout.Close();
+    return true;
+  }
+
+  bool mwh_pt_worker(const bool applyDijetCut, const bool applyEmcalFracCut, const bool applyEmcalFracCutNoUpper,
+                     const std::string& weight_file, const int ithread, const int nthreads,
+                     const std::string& partial)
+  {
+    TFile* fw = TFile::Open(weight_file.c_str(), "READ");
+    if (!fw || fw->IsZombie()) {
+      std::cerr << "Failed to open " << weight_file << std::endl;
+      return false;
+    }
+    TH1D* hVzRatio = load_hist(fw, "h_vz_ratio", "h_vz_ratio_worker");
+    fw->Close();
+    if (!hVzRatio) {
+      std::cerr << "Missing h_vz_ratio in " << weight_file << std::endl;
+      return false;
+    }
+    TH1D* h_jer = load_jer_lookup_r("r04", "../JER/jer_lookup.root");
+    if (!h_jer) {
+      std::cerr << "makeweighthist: failed to load JER lookup (required for pT-ratio loop)" << std::endl;
+      return false;
+    }
+
+    TH1D *hMCPtAll = new TH1D("h_mc_jet_pt_calib_cent_all", ";p_{T}^{reco, calib} [GeV];counts", n_ptbinjet_calib_fine, ptbinjet_calib_fine);
+    hMCPtAll->SetDirectory(nullptr);
+    hMCPtAll->Sumw2();
+    TH1D *hMCPtCent[nCentBins] = {};
+    for (int ic = 0; ic < nCentBins; ++ic) {
+      hMCPtCent[ic] = new TH1D(Form("h_mc_jet_pt_calib_cent_%d", ic), ";p_{T}^{reco, calib} [GeV];counts", n_ptbinjet_calib_fine, ptbinjet_calib_fine);
+      hMCPtCent[ic]->SetDirectory(nullptr);
+      hMCPtCent[ic]->Sumw2();
+    }
+
+    TFile *fMC = TFile::Open("../TTrees/MC/outree_skimjet_inclusive_merged.root", "READ");
+    if (!fMC || fMC->IsZombie()) {
+      std::cerr << "Failed to open ../TTrees/MC/outree_skimjet_inclusive_merged.root" << std::endl;
+      return false;
+    }
+    TTree *tree = static_cast<TTree *>(fMC->Get("tree"));
+    if (!tree) {
+      std::cerr << "Failed to get tree from ../TTrees/MC/outree_skimjet_inclusive_merged.root" << std::endl;
+      fMC->Close();
+      return false;
+    }
+    jettreesetup(tree, true);
+    Float_t jet_reco_pt_calib_smeared[kMaxJetTreeBranch] = {0.};
+    Long64_t start = 0, end = 0;
+    mwh_entry_range(tree->GetEntries(), ithread, nthreads, start, end);
+    for (Long64_t i = start; i < end; ++i) {
+      tree->GetEntry(i);
+      jer_smear_event(nJetsReco[kR04Idx],
+                      jet_reco_pt_calib[kR04Idx], jet_reco_eta[kR04Idx], jet_reco_phi[kR04Idx],
+                      nJetsTruth[kR04Idx],
+                      jet_truth_pt[kR04Idx], jet_truth_eta[kR04Idx], jet_truth_phi[kR04Idx],
+                      h_jer, jet_reco_pt_calib_smeared);
+      if ((i - start) % 100000 == 0) {
+        std::cout << "Thread " << ithread << " loop 2 (MC pt): " << (i - start) << " / " << (end - start) << std::endl;
+      }
+      if (!PassAnalysisEventCut(vz, mbd_nhits_south, mbd_nhits_north, mbd_charge_sum)) continue;
+      if (nJetsReco[kR04Idx] == 0) continue;
+      if (applyDijetCut && !isdijet[kR04Idx]) continue;
+
+      const double w_calo = GetTruthSumETSmearWeight(totaltruth_et);
+      double totalweight = weight * w_calo;
+      const double wvz = hVzRatio->GetBinContent(hVzRatio->FindBin(vz));
+      const double w   = totalweight * wvz;
+
+      const int thiscentbin = FindCentBinMC(centbin);   // tree centbin -> 0..3
+
+      for (int j = 0; j < nJetsReco[kR04Idx]; ++j) {
+        if (jet_reco_e[kR04Idx][j] < 0) continue;
+        const float pt = jet_reco_pt_calib_smeared[j];
+        if (pt < ptbinjet_calib_fine[0] || pt >= ptbinjet_calib_fine[n_ptbinjet_calib_fine]) continue;
+        if (std::abs(jet_reco_eta[kR04Idx][j]) >= jet_eta_cut) continue;
+        if (applyEmcalFracCut && !PassJetEmcalMinFractionCut(jetfrac_emcal[kR04Idx][j])) continue;
+        if (applyEmcalFracCutNoUpper && !PassJetEmcalMinOnlyCut(jetfrac_emcal[kR04Idx][j])) continue;
+        hMCPtAll->Fill(pt, w);
+        if (thiscentbin >= 0) hMCPtCent[thiscentbin]->Fill(pt, w);
+      }
+    }
+    fMC->Close();
+
+    TFile fout(partial.c_str(), "RECREATE");
+    hMCPtAll->Write();
+    for (int ic = 0; ic < nCentBins; ++ic) hMCPtCent[ic]->Write();
+    fout.Close();
+    return true;
+  }
+}
+
 bool makeweighthist_hists_only(bool isMB = false, bool applyETWeight = true, bool applyDijetCut = true,
                                bool applyEmcalFracCut = false, bool applyEmcalFracCutNoUpper = false,
-                               bool applyTimeShiftCorrection = true)
+                               bool applyTimeShiftCorrection = true, int nthreads = 1)
 {
   if (!require_corrections_workdir()) {
     gSystem->Exit(1);
     return false;
   }
+  if (nthreads < 1) nthreads = 1;
 
   gStyle->SetOptStat(0);
   const std::string histmaker_dir = "../HistMaker";
@@ -715,9 +924,6 @@ bool makeweighthist_hists_only(bool isMB = false, bool applyETWeight = true, boo
 
   const char* emf = applyEmcalFracCutNoUpper ? "_emfracgt015"
                                              : (applyEmcalFracCut ? "_emfraccut" : "");
-  TH1D *hDataVz = new TH1D("h_vz_data", ";v_{z} [cm];counts", 76, -152, 152);
-  hDataVz->SetDirectory(nullptr);
-  hDataVz->Sumw2();
 
   const std::string inputdatareco_path =
       Form("%s/inputdatarecohist_jet_isMB%d_dijet%d%s%s.root", histmaker_dir.c_str(), isMB, applyDijetCut, emf,
@@ -732,7 +938,7 @@ bool makeweighthist_hists_only(bool isMB = false, bool applyETWeight = true, boo
     if (fDataReco) { fDataReco->Close(); fDataReco = nullptr; }
   } else {
     hDataPtAll = load_data_hist(fDataReco,
-                                "h_sub_jet_pt_calib_fine_cent_all",
+                                "h_sub_jet_pt_calib_fine_cent_all_r04",
                                 "h_sub_jet_pt_calib_fine_cent_all",
                                 "h_data_jet_pt_calib_cent_all");
     if (!hDataPtAll) {
@@ -743,7 +949,7 @@ bool makeweighthist_hists_only(bool isMB = false, bool applyETWeight = true, boo
     do_pt_ratio = true;
     for (int ic = 0; ic < nCentBins; ++ic) {
       hDataPtCent[ic] = load_data_hist(fDataReco,
-                                       Form("h_sub_jet_pt_calib_fine_cent_%d", ic),
+                                       Form("h_sub_jet_pt_calib_fine_cent_%d_r04", ic),
                                        Form("h_sub_jet_pt_calib_fine_cent_%d", ic),
                                        Form("h_data_jet_pt_calib_cent_%d", ic));
       if (!hDataPtCent[ic]) {
@@ -755,85 +961,42 @@ bool makeweighthist_hists_only(bool isMB = false, bool applyETWeight = true, boo
     fDataReco->Close();
   }
 
-  const char* data_tree_path = isMB ? "../Skimmer/outree_skimjet_data_trigger_MB_merged.root"
-                                    : "../Skimmer/outree_skimjet_data_trigger_jet12_merged.root";
-  TFile* fDataTree = TFile::Open(data_tree_path, "READ");
-  if (!fDataTree || fDataTree->IsZombie()) {
-    std::cerr << "Failed to open data tree file " << data_tree_path << std::endl;
-    return false;
-  }
-  TTree* dataTree = static_cast<TTree*>(fDataTree->Get("tree"));
-  if (!dataTree) {
-    std::cerr << "Failed to get tree from " << data_tree_path << std::endl;
-    fDataTree->Close();
-    return false;
-  }
-  jettreesetup(dataTree, false);
-  const Long64_t nentries_data = dataTree->GetEntries();
-  for (Long64_t i = 0; i < nentries_data; ++i) {
-    dataTree->GetEntry(i);
-    if (i % 100000 == 0) {
-      std::cout << "Loop 0 (data vz): " << i << " / " << nentries_data
-                << " (" << Form("%.3f", static_cast<double>(i) / nentries_data * 100.) << "%)" << std::endl;
+  {
+    TH1D* h_jer = load_jer_lookup_r("r04", "../JER/jer_lookup.root");
+    if (!h_jer && do_pt_ratio) {
+      std::cerr << "makeweighthist: failed to load JER lookup (required for pT-ratio loop)" << std::endl;
+      return false;
     }
-    if (!PassAnalysisEventCut(vz, mbd_nhits_south, mbd_nhits_north, mbd_charge_sum)) continue;
-    if (!has_selected_data_jet()) continue;
-    if (applyDijetCut && !isdijet) continue;
-    hDataVz->Fill(vz);
-  }
-  fDataTree->Close();
-
-  // ── open MC tree ─────────────────────────────────────────────────────────
-  TFile *fMC = TFile::Open("../TTrees/MC/outree_skimjet_inclusive_merged.root", "READ");
-  if (!fMC || fMC->IsZombie()) {
-    std::cerr << "Failed to open ../TTrees/MC/outree_skimjet_inclusive_merged.root" << std::endl;
-    return false;
-  }
-
-  TTree *tree = static_cast<TTree *>(fMC->Get("tree"));
-  if (!tree) {
-    std::cerr << "Failed to get tree from ../TTrees/MC/outree_skimjet_inclusive_merged.root" << std::endl;
-    fMC->Close();
-    return false;
-  }
-
-  jettreesetup(tree, true);
-  Float_t jet_reco_pt_calib_smeared[kMaxJetTreeBranch] = {0.};
-
-  TH1D* h_jer = load_jer_lookup("../JER/jer_lookup.root");
-  if (!h_jer) {
-    std::cerr << "makeweighthist: failed to load JER lookup" << std::endl;
-    fMC->Close();
-    return false;
-  }
-
-  TFile *wf = new TFile(weight_output_name(applyDijetCut, applyEmcalFracCut, applyEmcalFracCutNoUpper,
-                                           applyTimeShiftCorrection).c_str(), "RECREATE");
-
-  // ── loop 1: vz reweighting ───────────────────────────────────────────────
-  TH1D *hMCVz = static_cast<TH1D *>(hDataVz->Clone("h_vz_mc"));
-  hMCVz->Reset();
-  hMCVz->SetDirectory(nullptr);
-  hMCVz->Sumw2();
-
-  const Long64_t nentries = tree->GetEntries();
-  for (Long64_t i = 0; i < nentries; ++i) {
-    tree->GetEntry(i);
-
-    if (i % 100000 == 0) {
-      std::cout << "Loop 1 (vz): " << i << " / " << nentries
-                << " (" << Form("%.3f", static_cast<double>(i) / nentries * 100.) << "%)" << std::endl;
+    if (!h_jer) {
+      std::cout << "makeweighthist: JER lookup unavailable — vz-only run" << std::endl;
     }
-
-    if (!PassAnalysisEventCut(vz, mbd_nhits_south, mbd_nhits_north, mbd_charge_sum)) continue;
-    if (!has_selected_mc_jet()) continue;
-    if (applyDijetCut && !isdijet) continue;
-
-    // Calo-ET truth-smear weight is weight #1; vz weight is what we're deriving.
-    const double w_calo = GetTruthSumETSmearWeight(totaltruth_et);
-    double totalweight = weight * w_calo;
-    hMCVz->Fill(vz, totalweight);
+    delete h_jer;
   }
+
+  const std::string weight_file = weight_output_name(applyDijetCut, applyEmcalFracCut, applyEmcalFracCutNoUpper,
+                                                     applyTimeShiftCorrection);
+  const std::string tmp_prefix = Form("weightoutput/tmp_mwh_dijet%d%s%s", static_cast<int>(applyDijetCut), emf,
+                                      applyTimeShiftCorrection ? "" : "_notimeshift");
+
+  // loops 0 + 1: data vz and MC vz, in parallel
+  const std::string vz_merged = tmp_prefix + "_vz_merged.root";
+  if (!mwh_run_workers(nthreads, tmp_prefix + "_vz", vz_merged,
+                       [&](int ithread, const std::string& partial) {
+                         return mwh_vz_worker(isMB, applyDijetCut, ithread, nthreads, partial);
+                       })) {
+    return false;
+  }
+  TFile* fvz = TFile::Open(vz_merged.c_str(), "READ");
+  TH1D *hDataVz = load_hist(fvz, "h_vz_data");
+  TH1D *hMCVz   = load_hist(fvz, "h_vz_mc");
+  fvz->Close();
+  gSystem->Unlink(vz_merged.c_str());
+  if (!hDataVz || !hMCVz) {
+    std::cerr << "makeweighthist: merged vz histograms missing" << std::endl;
+    return false;
+  }
+
+  TFile *wf = new TFile(weight_file.c_str(), "RECREATE");
 
   // compute vz ratio
   TH1D *hDataVzNorm = static_cast<TH1D *>(hDataVz->Clone("h_vz_data_norm"));
@@ -857,61 +1020,31 @@ bool makeweighthist_hists_only(bool isMB = false, bool applyETWeight = true, boo
 
   if (!do_pt_ratio) {
     wf->Close();
-    fMC->Close();
     return true;
   }
+  wf->Close();   // workers read h_vz_ratio from the file
 
-  // ── loop 2: reco pT spectra with vz weight applied ──────────────────────
-  TH1D *hMCPtAll = new TH1D("h_mc_jet_pt_calib_cent_all", ";p_{T}^{reco, calib} [GeV];counts", n_ptbinjet_calib_fine, ptbinjet_calib_fine);
-  hMCPtAll->SetDirectory(nullptr);
-  hMCPtAll->Sumw2();
+  const std::string pt_merged = tmp_prefix + "_pt_merged.root";
+  if (!mwh_run_workers(nthreads, tmp_prefix + "_pt", pt_merged,
+                       [&](int ithread, const std::string& partial) {
+                         return mwh_pt_worker(applyDijetCut, applyEmcalFracCut, applyEmcalFracCutNoUpper,
+                                              weight_file, ithread, nthreads, partial);
+                       })) {
+    return false;
+  }
+  TFile* fpt = TFile::Open(pt_merged.c_str(), "READ");
+  TH1D *hMCPtAll = load_hist(fpt, "h_mc_jet_pt_calib_cent_all");
   TH1D *hMCPtCent[nCentBins] = {};
-  for (int ic = 0; ic < nCentBins; ++ic) {
-    hMCPtCent[ic] = new TH1D(Form("h_mc_jet_pt_calib_cent_%d", ic), ";p_{T}^{reco, calib} [GeV];counts", n_ptbinjet_calib_fine, ptbinjet_calib_fine);
-    hMCPtCent[ic]->SetDirectory(nullptr);
-    hMCPtCent[ic]->Sumw2();
+  for (int ic = 0; ic < nCentBins; ++ic) hMCPtCent[ic] = load_hist(fpt, Form("h_mc_jet_pt_calib_cent_%d", ic));
+  fpt->Close();
+  gSystem->Unlink(pt_merged.c_str());
+  if (!hMCPtAll) {
+    std::cerr << "makeweighthist: merged pT histograms missing" << std::endl;
+    return false;
   }
+  wf = TFile::Open(weight_file.c_str(), "UPDATE");
 
-  for (Long64_t i = 0; i < nentries; ++i) {
-    tree->GetEntry(i);
-    jer_smear_event(nJetsReco, jet_reco_pt_calib, jet_reco_eta, jet_reco_phi,
-                    nJetsTruth, jet_truth_pt, jet_truth_eta, jet_truth_phi,
-                    h_jer, jet_reco_pt_calib_smeared);
-
-    if (i % 100000 == 0) {
-      std::cout << "Loop 2 (pt): " << i << " / " << nentries
-                << " (" << Form("%.3f", static_cast<double>(i) / nentries * 100.) << "%)" << std::endl;
-    }
-
-    if (!PassAnalysisEventCut(vz, mbd_nhits_south, mbd_nhits_north, mbd_charge_sum)) continue;
-    if (nJetsReco == 0) continue;
-    
-    if(applyDijetCut && !isdijet) continue;
-
-
-    // Calo-ET truth-smear weight (#1) + freshly-derived vz weight (#2).
-    const double w_calo = GetTruthSumETSmearWeight(totaltruth_et);
-    double totalweight = weight * w_calo;
-    const double wvz = hVzRatio->GetBinContent(hVzRatio->FindBin(vz));
-    const double w   = totalweight * wvz;
-
-    const int centbin = FindCentBinMC(mbd_charge_sum);
-
-    for (int j = 0; j < nJetsReco; ++j) {
-      if(jet_reco_e[j]<0)continue;
-      const float pt = jet_reco_pt_calib_smeared[j];
-      if (pt < ptbinjet_calib_fine[0] || pt >= ptbinjet_calib_fine[n_ptbinjet_calib_fine]) continue;
-      if (std::abs(jet_reco_eta[j]) >= jet_eta_cut) continue;
-      if (applyEmcalFracCut && !PassJetEmcalMinFractionCut(jetfrac_emcal[j])) continue;
-      if (applyEmcalFracCutNoUpper && !PassJetEmcalMinOnlyCut(jetfrac_emcal[j])) continue;
-      hMCPtAll->Fill(pt, w);
-      if (centbin >= 0) hMCPtCent[centbin]->Fill(pt, w);
-    }
-  }
-
-  fMC->Close();
-
-  // ── compute normalized data/MC pT ratios ─────────────────────────────────
+  // compute normalized data/MC pT ratios
   TH1D *hPtRatioAll = make_ratio_hist(hDataPtAll, hMCPtAll, "h_pt_ratio_all");
   TH1D *hPtRatioCent[nCentBins] = {};
   for (int ic = 0; ic < nCentBins; ++ic)
@@ -940,7 +1073,7 @@ bool makeweighthist_hists_only(bool isMB = false, bool applyETWeight = true, boo
     fPtRatioCentBest[ic] = make_best_fit_clone(bestPtRatioCent[ic], Form("f_pt_ratio_cent_%d_best", ic));
   }
 
-  // ── write all histograms ──────────────────────────────────────────────────
+  // write all histograms
   wf->cd();
   hDataPtAll->Write("h_data_jet_pt_calib_cent_all");
   hMCPtAll->Write();
@@ -973,10 +1106,10 @@ bool makeweighthist_hists_only(bool isMB = false, bool applyETWeight = true, boo
 
 void makeweighthist(bool isMB = false, bool applyETWeight = true, bool applyDijetCut = true,
                     bool applyEmcalFracCut = false, bool applyEmcalFracCutNoUpper = false,
-                    bool applyTimeShiftCorrection = true)
+                    bool applyTimeShiftCorrection = true, int nthreads = 1)
 {
   if (!makeweighthist_hists_only(isMB, applyETWeight, applyDijetCut, applyEmcalFracCut,
-                                 applyEmcalFracCutNoUpper, applyTimeShiftCorrection)) {
+                                 applyEmcalFracCutNoUpper, applyTimeShiftCorrection, nthreads)) {
     return;
   }
   const std::string inputdatareco_path =

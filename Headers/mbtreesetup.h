@@ -12,7 +12,7 @@ static const int kMaxMBJets = 16;
 static const int kMaxMBSubJets = 4;
 static const int kMaxMBTruthJets = 1;
 
-TTree          *mb_fChain;   //! pointer to the analyzed TTree or TChain
+TTree          *mb_fChain;
 Int_t           mb_fCurrent; //! current Tree number in a TChain
 
 // Declaration of leaf types
@@ -162,7 +162,6 @@ void mbtreesetup(TTree *tree)
    set_if_present("ScaledTriggerBit", ScaledTriggerBit, &b_ScaledTriggerBit);
    set_if_present("LiveTriggerBit", LiveTriggerBit, &b_LiveTriggerBit);
 
-   // The remaining branches are present only in the MC towerntup.
    set_if_present("truth_vz", &truth_vz, &b_truth_vz);
    set_if_present("truth_vx", &truth_vx, &b_truth_vx);
    set_if_present("truth_vy", &truth_vy, &b_truth_vy);

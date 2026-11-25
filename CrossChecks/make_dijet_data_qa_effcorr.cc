@@ -18,6 +18,11 @@
 
 static const int kNQaSelections = nCentBins + 1;
 
+// Multi-radius scope, local to this TU.
+static const int   kNR_ec           = 6;
+static const char* kJetRSuffix_ec[kNR_ec] = { "r03","r04","r05","r06","r07","r08" };
+static const char* kJetRLabel_ec [kNR_ec] = { "0.3","0.4","0.5","0.6","0.7","0.8" };
+
 static const char* qa_label_ec(const int isel)
 {
   return (isel == 0) ? "all" : Form("cent%d", isel - 1);
@@ -91,7 +96,8 @@ static void draw_compare_pdf_ec(const char* pdf_name,
                                 TH1D* h1,
                                 const bool use_logy,
                                 const char* ytitle,
-                                int icent)
+                                int icent,
+                                const char* r_label)
 {
   TCanvas* c = new TCanvas("c_compare_effcorr", "", 700, 800);
   TPad* pad1 = new TPad("pad1_ec", "", 0.0, 0.30, 1.0, 1.0);
@@ -168,7 +174,7 @@ static void draw_compare_pdf_ec(const char* pdf_name,
   const char* cent_text = (icent == 0) ? "0-100%" : cent_str[icent - 1].c_str();
   drawText(cent_text, xpos2d, ypos2d - ydiff2d, 1, 18);
   drawText("|#eta^{jet}| < 0.7", xpos2d, ypos2d - ydiff2d * 2, 1, 18);
-  drawText("R=0.4", xpos2d, ypos2d - ydiff2d * 3, 1, 18);
+  drawText(Form("R=%s", r_label), xpos2d, ypos2d - ydiff2d * 3, 1, 18);
 
   pad2->cd();
   ratio->Divide(hnodijet);
@@ -205,9 +211,10 @@ void make_dijet_data_qa_effcorr()
 {
   gStyle->SetOptStat(0);
 
-  TH1D* hpuritycorr[2][kNQaSelections] = {};
-  TH1D* heffreco[2][kNQaSelections] = {};
-  TH1D* hpuritycorr_effcorr[2][kNQaSelections] = {};
+  // [R][dijet][isel]
+  TH1D* hpuritycorr[kNR_ec][2][kNQaSelections] = {};
+  TH1D* heffreco[kNR_ec][2][kNQaSelections] = {};
+  TH1D* hpuritycorr_effcorr[kNR_ec][2][kNQaSelections] = {};
 
   TFile* feff = TFile::Open("../Corrections/comparison_dijet_eff.root", "READ");
   if (!feff || feff->IsZombie()) {
@@ -225,39 +232,45 @@ void make_dijet_data_qa_effcorr()
 
     const char* eff_base = (dijet == 0) ? "h_efficiency_reco_inclusive" : "h_efficiency_reco_dijet";
 
-    for (int isel = 0; isel < kNQaSelections; ++isel) {
-      const std::string raw_name = (isel == 0) ? "h_sub_jet_pt_calib_cent_all_raw"
-                                               : Form("h_sub_jet_pt_calib_cent_%d_raw", isel - 1);
-      const std::string purity_name = (isel == 0) ? "h_purity_nominal"
-                                                  : Form("h_purity_cent%d_nominal", isel - 1);
-      const std::string eff_name = Form("%s%s", eff_base, eff_suffix_ec(isel));
+    for (int ir = 0; ir < kNR_ec; ++ir) {
+      const char* rs = kJetRSuffix_ec[ir];
+      for (int isel = 0; isel < kNQaSelections; ++isel) {
+        const std::string raw_name = (isel == 0)
+            ? Form("h_sub_jet_pt_calib_cent_all_raw_%s", rs)
+            : Form("h_sub_jet_pt_calib_cent_%d_raw_%s", isel - 1, rs);
+        const std::string purity_name = (isel == 0)
+            ? Form("h_purity_nominal_%s", rs)
+            : Form("h_purity_cent%d_nominal_%s", isel - 1, rs);
+        const std::string eff_name = Form("%s%s_%s", eff_base, eff_suffix_ec(isel), rs);
 
-      TH1D* hraw = get_clone_ec(fdata, raw_name.c_str(),
-                                Form("hraw_ec_dijet%d_%s", dijet, qa_label_ec(isel)));
-      TH1D* hpurity = get_clone_ec(funfold, purity_name.c_str(),
-                                   Form("hpurity_ec_dijet%d_%s", dijet, qa_label_ec(isel)));
-      heffreco[dijet][isel] = get_clone_ec(feff, eff_name.c_str(),
-                                           Form("heffreco_dijet%d_%s", dijet, qa_label_ec(isel)));
+        TH1D* hraw = get_clone_ec(fdata, raw_name.c_str(),
+                                  Form("hraw_ec_dijet%d_%s_%s", dijet, qa_label_ec(isel), rs));
+        TH1D* hpurity = get_clone_ec(funfold, purity_name.c_str(),
+                                     Form("hpurity_ec_dijet%d_%s_%s", dijet, qa_label_ec(isel), rs));
+        heffreco[ir][dijet][isel] = get_clone_ec(feff, eff_name.c_str(),
+                                                 Form("heffreco_dijet%d_%s_%s", dijet, qa_label_ec(isel), rs));
 
-      if (!hraw || !hpurity || !heffreco[dijet][isel]) {
-        std::cerr << "make_dijet_data_qa_effcorr: missing input for dijet" << dijet
-                  << " " << qa_label_ec(isel) << " (raw/purity/eff)" << std::endl;
-        return;
+        if (!hraw || !hpurity || !heffreco[ir][dijet][isel]) {
+          std::cerr << "make_dijet_data_qa_effcorr: missing input for dijet" << dijet
+                    << " " << qa_label_ec(isel) << " " << rs
+                    << " (raw/purity/eff)" << std::endl;
+          return;
+        }
+
+        hpuritycorr[ir][dijet][isel] = static_cast<TH1D*>(
+            hraw->Clone(Form("hpuritycorr_dijet%d_%s_%s", dijet, qa_label_ec(isel), rs)));
+        hpuritycorr[ir][dijet][isel]->SetDirectory(nullptr);
+        multiply_by_purity_ec(hpuritycorr[ir][dijet][isel], hpurity);
+
+        hpuritycorr_effcorr[ir][dijet][isel] = static_cast<TH1D*>(
+            hpuritycorr[ir][dijet][isel]->Clone(
+                Form("hpuritycorr_effcorr_dijet%d_%s_%s", dijet, qa_label_ec(isel), rs)));
+        hpuritycorr_effcorr[ir][dijet][isel]->SetDirectory(nullptr);
+        divide_by_efficiency_ec(hpuritycorr_effcorr[ir][dijet][isel], heffreco[ir][dijet][isel]);
+
+        delete hraw;
+        delete hpurity;
       }
-
-      hpuritycorr[dijet][isel] = static_cast<TH1D*>(
-          hraw->Clone(Form("hpuritycorr_dijet%d_%s", dijet, qa_label_ec(isel))));
-      hpuritycorr[dijet][isel]->SetDirectory(nullptr);
-      multiply_by_purity_ec(hpuritycorr[dijet][isel], hpurity);
-
-      hpuritycorr_effcorr[dijet][isel] = static_cast<TH1D*>(
-          hpuritycorr[dijet][isel]->Clone(
-              Form("hpuritycorr_effcorr_dijet%d_%s", dijet, qa_label_ec(isel))));
-      hpuritycorr_effcorr[dijet][isel]->SetDirectory(nullptr);
-      divide_by_efficiency_ec(hpuritycorr_effcorr[dijet][isel], heffreco[dijet][isel]);
-
-      delete hraw;
-      delete hpurity;
     }
 
     funfold->Close();
@@ -266,25 +279,32 @@ void make_dijet_data_qa_effcorr()
   feff->Close();
 
   TFile* fout = TFile::Open("dijet_data_qa_effcorr.root", "RECREATE");
-  for (int dijet = 0; dijet < 2; ++dijet) {
-    for (int isel = 0; isel < kNQaSelections; ++isel) {
-      hpuritycorr[dijet][isel]->Write();
-      heffreco[dijet][isel]->Write();
-      hpuritycorr_effcorr[dijet][isel]->Write();
+  for (int ir = 0; ir < kNR_ec; ++ir) {
+    for (int dijet = 0; dijet < 2; ++dijet) {
+      for (int isel = 0; isel < kNQaSelections; ++isel) {
+        hpuritycorr[ir][dijet][isel]->Write();
+        heffreco[ir][dijet][isel]->Write();
+        hpuritycorr_effcorr[ir][dijet][isel]->Write();
+      }
     }
   }
   fout->Close();
 
-  for (int isel = 0; isel < kNQaSelections; ++isel) {
-    draw_compare_pdf_ec(
-        Form("c_dijet_data_compare_purity_effcorr_%d.pdf", isel),
-        "Raw #kern[-0.64]{#times} purity / efficiency",
-        hpuritycorr_effcorr[0][isel],
-        hpuritycorr_effcorr[1][isel],
-        true,
-        "Counts",
-        isel);
+  for (int ir = 0; ir < kNR_ec; ++ir) {
+    const char* rs = kJetRSuffix_ec[ir];
+    const char* rl = kJetRLabel_ec[ir];
+    for (int isel = 0; isel < kNQaSelections; ++isel) {
+      draw_compare_pdf_ec(
+          Form("c_dijet_data_compare_purity_effcorr_%d_%s.pdf", isel, rs),
+          "Raw #kern[-0.64]{#times} purity / efficiency",
+          hpuritycorr_effcorr[ir][0][isel],
+          hpuritycorr_effcorr[ir][1][isel],
+          true,
+          "Counts",
+          isel,
+          rl);
+    }
   }
 
-  std::cout << "Wrote dijet_data_qa_effcorr.root and per-selection QA PDFs" << std::endl;
+  std::cout << "Wrote dijet_data_qa_effcorr.root and per-R/per-selection QA PDFs" << std::endl;
 }

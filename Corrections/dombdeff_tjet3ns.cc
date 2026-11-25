@@ -22,17 +22,6 @@
 
 using namespace std;
 
-// MBD trigger-efficiency derivation variant: timing cut uses the SHIFT-CORRECTED
-// jet-calo time t_jet (not jet_sub_mbd_time) and a |t|<3 ns window. No MBD-t0
-// subtraction. Same per-jet selection structure as Corrections/dombdeff.cc.
-//
-//   t_corr = jet_sub_time[j] - f_timing_shift_dijet1->Eval(jet_sub_emcalfrac[j])
-//   denom :  |jet_sub_eta|<0.7 && |t_corr|<3 ns && !NaN
-//   numer :  same + (vz>-990 && mbd_nhits_north>0 && mbd_nhits_south>0)
-//
-// Fills both E-binned (jet_sub_e) and pT-binned (jet_sub_calib_pt) hist sets,
-// per centrality + inclusive, for the two dijet variants (dijet0 / dijet1).
-
 namespace {
 
 constexpr const char* kInputFile =
@@ -197,11 +186,11 @@ bool run_range(Long64_t start, Long64_t end, HistSet& hs, const bool applyDijetC
         const bool mbd_coincidence = (vz > -990 && mbd_nhits_north > 0 && mbd_nhits_south > 0);
 
         int leadidx = -1;
-        float maxe = -1.0f;
+        float maxe = -1.0;
         for (int j = 0; j < nJetsSub; ++j) {
             if (jet_sub_e[j] > maxe) { maxe = jet_sub_e[j]; leadidx = j; }
         }
-        if (leadidx >= 0 && std::abs(jet_sub_eta[leadidx]) < 0.7f) {
+        if (leadidx >= 0 && std::abs(jet_sub_eta[leadidx]) < 0.7) {
             const double t_lead = jet_sub_time[leadidx]
                                   - f_timing_shift_local->Eval(jet_sub_emcalfrac[leadidx]);
             if (!TMath::IsNaN(t_lead) && std::abs(t_lead) < kTimingCutNs) {
@@ -225,7 +214,7 @@ bool run_range(Long64_t start, Long64_t end, HistSet& hs, const bool applyDijetC
         }
 
         for (int j = 0; j < nJetsSub; ++j) {
-            if (std::abs(jet_sub_eta[j]) > 0.7f) continue;
+            if (std::abs(jet_sub_eta[j]) > 0.7) continue;
             const double t_corr = jet_sub_time[j]
                                   - f_timing_shift_local->Eval(jet_sub_emcalfrac[j]);
             if (TMath::IsNaN(t_corr)) continue;

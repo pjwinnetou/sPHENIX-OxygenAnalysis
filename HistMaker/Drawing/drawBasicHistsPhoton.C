@@ -438,7 +438,6 @@ void drawBasicHistsPhoton(bool isMC=false, bool isMB=false)
   drawText("p_{T}^{lead cluster} > 10 GeV",xpos2d,ypos2d-ydiff2d*4,1,14);
   c_cluster_time_bkgrm_vs_run->SaveAs("plots_photons/c_cluster_time_bkgrm_vs_run.pdf");
 
-  //---------------------------------------------------------------------
   TCanvas *c_cluster_pt_bkgrm_lowtime = new TCanvas("c_cluster_pt_bkgrm_lowtime", "", 600, 500);
   c_cluster_pt_bkgrm_lowtime->cd();
   c_cluster_pt_bkgrm_lowtime->SetTicks(1,1);
@@ -507,15 +506,10 @@ void drawBasicHistsPhoton(bool isMC=false, bool isMB=false)
   drawText(Form("|v_{z}| < %.f cm", vzcut), xpos,ypos-ydiff,1,14);
   drawText(Form("|#eta^{#gamma}| < %.1f",cluster_eta_cut),xpos,ypos-ydiff*2,1,14);
   drawText("BDT>0.05",xpos,ypos-ydiff*3,1,14);
-  //drawText("Iso^{R=0.4}_{emcal} < 5 GeV / Iso^{R=0.4}_{hcal} < 5 GeV",xpos,ypos-ydiff*4,1,14);
   drawText("#Delta#phi(J,#gamma) > #frac{3#pi}{4}",xpos,ypos-ydiff*5,1,14);
-//  drawText("p_{T}^{jet} > 3 GeV",xpos,ypos-ydiff*6,1,14);
-//  drawText("Hot spot removed",xpos2,ypos2-ydiff2*2,1,14);
-//  drawText("-15 < t_{jet} < 8 ns",xpos2,ypos2-ydiff2*3,1,14);
   c_recoil_eff->SaveAs("plots_photons/c_eff_recoil.pdf");
 
 
-  //----------------------------------------------------------------------
   sphenixposx =0.13;
   sphenixposy = 0.93;
 
@@ -549,7 +543,6 @@ void drawBasicHistsPhoton(bool isMC=false, bool isMB=false)
   drawText(Form("|#eta^{#gamma}| < %.1f",cluster_eta_cut),xpos,ypos-ydiff*2,1,14);
   drawText("p_{T}^{#gamma} > 15 GeV",xpos,ypos-ydiff*3,1,14);
   drawText("BDT>0.05",xpos,ypos-ydiff*4,1,14);
-  //drawText("Iso^{R=0.4}_{emcal} < 4 GeV / Iso^{R=0.4}_{hcal} < 2 GeV",xpos,ypos-ydiff*5,1,14);
 
   drawText("#Delta#phi(J,#gamma) > #frac{3#pi}{4}",xpos2,ypos2,1,14);
   drawText("p_{T}^{jet} > 3 GeV",xpos2,ypos2-ydiff2,1,14);
@@ -579,7 +572,6 @@ void drawBasicHistsPhoton(bool isMC=false, bool isMB=false)
   drawText(Form("|#eta^{#gamma}| < %.1f",cluster_eta_cut),xpos,ypos-ydiff*2,1,14);
   drawText("p_{T}^{#gamma} > 15 GeV",xpos,ypos-ydiff*3,1,14);
   drawText("BDT>0.05",xpos,ypos-ydiff*4,1,14);
-  //drawText("Iso^{R=0.4}_{emcal} < 5 GeV / Iso^{R=0.4}_{hcal} < 5 GeV",xpos,ypos-ydiff*5,1,14);
 
   drawText("#Delta#phi(J,#gamma) > #frac{3#pi}{4}",xpos2,ypos2,1,14);
   drawText("p_{T}^{jet} > 3 GeV",xpos2,ypos2-ydiff2,1,14);
@@ -617,12 +609,10 @@ void drawBasicHistsPhoton(bool isMC=false, bool isMB=false)
   drawText(Form("|#eta^{#gamma}| < %.1f",cluster_eta_cut),xpos,ypos-ydiff*2,1,14);
   drawText("p_{T}^{#gamma} > 15 GeV",xpos,ypos-ydiff*3,1,14);
   drawText("BDT>0.05",xpos,ypos-ydiff*4,1,14);
-  //drawText("Iso^{R=0.4}_{emcal} < 5 GeV / Iso^{R=0.4}_{hcal} < 5 GeV",xpos,ypos-ydiff*5,1,14);
   drawText("#Delta#phi(J,#gamma) > #frac{3#pi}{4}",xpos2,ypos2,1,14);
   drawText("p_{T}^{jet} > 3 GeV",xpos2,ypos2-ydiff2,1,14);
   drawText("R=0.4, Calib. UE sub.",xpos2,ypos2-ydiff2*2,1,14);
   drawText("Hot spot removed / timing cut",xpos2,ypos2-ydiff2*3,1,14);
-  //drawText("-15 < t_{jet} < 8 ns",xpos2,ypos2-ydiff2*4,1,14);
   c_xjg_comp_sub_calib->SaveAs("plots_photons/c_xjg_cent_peri_sub_calib.pdf");
 
   TCanvas *c_xjg_comp_sub_calib_v2 = new TCanvas("c_xjg_comp_sub_calib_v2", "", 750, 500);
@@ -647,13 +637,11 @@ void drawBasicHistsPhoton(bool isMC=false, bool isMB=false)
   drawText(Form("|#eta^{#gamma}| < %.1f",cluster_eta_cut),xpos,ypos-ydiff*2,1,14);
   drawText("p_{T}^{#gamma} > 20 GeV",xpos,ypos-ydiff*3,1,14);
   drawText("BDT>0.05",xpos,ypos-ydiff*4,1,14);
-  //drawText("Iso^{R=0.4}_{emcal} < 5 GeV / Iso^{R=0.4}_{hcal} < 5 GeV",xpos,ypos-ydiff*5,1,14);
 
   drawText("#Delta#phi(J,#gamma) > #frac{3#pi}{4}",xpos2,ypos2,1,14);
   drawText("p_{T}^{jet} > 3 GeV",xpos2,ypos2-ydiff2,1,14);
   drawText("R=0.4, Calib. UE sub.",xpos2,ypos2-ydiff2*2,1,14);
   drawText("Hot spot removed / timing cut",xpos2,ypos2-ydiff2*3,1,14);
-  //drawText("-15 < t_{jet} < 8 ns",xpos2,ypos2-ydiff2*4,1,14);
   c_xjg_comp_sub_calib_v2->SaveAs("plots_photons/c_xjg_cent_peri_sub_calib_v2.pdf");
 
 

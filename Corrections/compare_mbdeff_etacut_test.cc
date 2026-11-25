@@ -1,12 +1,3 @@
-// One-off comparison: MC MBD eff with vs without |η|<0.7 cut on leading reco.
-//
-// For each MC event:
-//   leading_inside  = max-E reco jet with |η|<0.7 (current convention)
-//   leading_anyeta  = max-E reco jet over the full event (no η cut)
-// Both go through the same truth-match + JER smear; unmatched fakes kept w/o smear.
-// Plot eff vs energy, all-cent and cent3 (60-80%).
-//
-// Output: compare_mbdeff_etacut_test.{root,pdf} (in Corrections/)
 
 #include <algorithm>
 #include <cmath>
@@ -30,7 +21,7 @@
 
 namespace {
 constexpr const char* kInputFile = "../TTrees/MC/outree_skimjet_inclusive_merged.root";
-constexpr float kMatchDR = 0.3f;
+constexpr float kMatchDR = 0.3;
 
 struct Sel {
     TH1D* num_all{nullptr};
@@ -126,22 +117,22 @@ void compare_mbdeff_etacut_test()
         if (i % 2000000 == 0) std::cout << "  entry " << i << "/" << n << std::endl;
 
         // dijet0 nominal: no isdijet cut
-        const bool vertex_exists = (vz > -990.0f);
+        const bool vertex_exists = (vz > -990.0);
         const bool mbd_coinc = vertex_exists && (mbd_nhits_north > 0) && (mbd_nhits_south > 0);
         const double w = static_cast<double>(weight);
         if (!(w > 0.0) || !std::isfinite(w)) continue;
 
         // Leading inside |η|<0.7
         int leadidx_in = -1;
-        float maxe_in = -1.0f;
+        float maxe_in = -1.0;
         for (int ir = 0; ir < nJetsReco; ++ir) {
-            if (std::abs(jet_reco_eta[ir]) >= 0.7f) continue;
+            if (std::abs(jet_reco_eta[ir]) >= 0.7) continue;
             if (jet_reco_e[ir] > maxe_in) { maxe_in = jet_reco_e[ir]; leadidx_in = ir; }
         }
 
         // Leading any η
         int leadidx_any = -1;
-        float maxe_any = -1.0f;
+        float maxe_any = -1.0;
         for (int ir = 0; ir < nJetsReco; ++ir) {
             if (jet_reco_e[ir] > maxe_any) { maxe_any = jet_reco_e[ir]; leadidx_any = ir; }
         }

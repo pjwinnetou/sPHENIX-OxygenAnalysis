@@ -1,18 +1,3 @@
-// Combined bias factor + R_CP: uses frozen MB lookup for pT < highPtCut and
-// the high-pT-enriched sample (run_macro_highpt.cc output) for pT >= highPtCut.
-//
-// Inputs:
-//   ../hadded/output_jet_merged.root           — MB (run_macro.cc hadd)
-//   ../hadded/output_jet_highpt_merged.root    — high-pT-only (run_macro_highpt.cc hadd)
-//
-// The high-pT cut is read from the TNamed "highPtCut" inside the high-pT file.
-//
-// Math: at pT >= cut, h2_HI and hjetpt_HI[c] are MB-equivalent up to a global
-// factor (N_HI_attempt / N_MB), which appears identically in the bias-factor
-// numerator (hjetpt_HI[c] / hcountmb_MB[c]) and denominator (htruth built from
-// h2_HI / hncollall_MB then convolved with hncoll_c_MB[c]/Σ). The factor
-// cancels, so no rescaling is needed — we just feed HI numerators into the
-// existing MB-style pipeline.
 
 #include <TFile.h>
 #include <TH1D.h>
@@ -34,9 +19,6 @@ static const int         nCent5      = 5;
 static const std::string cent_str5[nCent5] = {"0-20%", "20-40%", "40-60%", "60-80%", "80-100%"};
 static const int         color5   [nCent5] = {kRed+1, kBlue-3, kGreen+2, kViolet-2, kOrange+1};
 
-// =====================================================================
-// Variable rebin helpers: 2 GeV bins below splitPt, wCoarse-GeV above.
-// =====================================================================
 static std::vector<double> MakeVarBins(double pTmin, double splitPt, double pTmax,
                                        double wFine = 2.0, double wCoarse = 5.0)
 {
@@ -71,10 +53,6 @@ static TH2D* RebinY2D_var(const TH2D* h, const std::vector<double>& yedges,
     return h2;
 }
 
-// =====================================================================
-// (copy of helpers from draw_biasfactor.C — kept local so this macro is
-// self-contained)
-// =====================================================================
 static void NormBias2D(TH2D* h2d, TH1D* hncoll)
 {
     const int nbinsx = h2d->GetNbinsX();
@@ -123,11 +101,6 @@ static void MakeBiasHist(TH1D* hreco, double nevent, TH1D* htruth)
     if(nevent > 0) hreco->Scale(1.0 / nevent);
 }
 
-// Combine MB and HI above cutPt in MB-equivalent units:
-//   below cutPt : keep MB
-//   above cutPt : (h_MB + h_HI) * scale, where scale = 1 / (1 + r_global)
-//                 and r_global = sumW_HI / sumW_MB (per the option-2 approximation
-//                 — see header). MB-side denominator is unchanged downstream.
 static TH1D* combine1D(const std::string& name, TH1D* hMB, TH1D* hHI,
                        double cutPt, double scale)
 {
@@ -145,9 +118,6 @@ static TH1D* combine1D(const std::string& name, TH1D* hMB, TH1D* hHI,
     return hc;
 }
 
-// =====================================================================
-// Per-version processor
-// =====================================================================
 static void process(TFile* fMB, TFile* fHI, TFile* fout,
                     double cutPt, double rGlobal,
                     const std::string& suffix,
@@ -159,7 +129,6 @@ static void process(TFile* fMB, TFile* fHI, TFile* fout,
     const std::vector<double> varBins = MakeVarBins(pTmin, splitPt, pTmax);
     const int    nVarBins = (int)varBins.size() - 1;
 
-    // -------- MB lookups (denominators) --------
     TH2D* h2_MB_raw      = (TH2D*) fMB->Get(("h2jetncollref" + suffix).c_str());
     TH1D* hncollall_MB_r = (TH1D*) fMB->Get(("hncollall"     + suffix).c_str());
     TH1D* hcountmb_MB    = (TH1D*) fMB->Get(("hcountmb"      + suffix).c_str());
@@ -167,15 +136,11 @@ static void process(TFile* fMB, TFile* fHI, TFile* fout,
         std::cerr << "[" << tag << "] missing MB inputs\n"; return;
     }
 
-    // -------- HI inputs (high-pT-enriched) --------
     TH2D* h2_HI_raw      = (TH2D*) fHI->Get(("h2jetncollref" + suffix).c_str());
     if(!h2_HI_raw){
         std::cerr << "[" << tag << "] missing HI h2\n"; return;
     }
 
-    // Build the *combined* h2 once: identical to h2_MB below cutPt; above
-    // cutPt set to (h2_MB + h2_HI) / (1 + rGlobal) — i.e. the proper weighted
-    // average in MB-equivalent units (option 2 from the design discussion).
     const double scale = 1.0 / (1.0 + rGlobal);
     TH2D* h2_comb = (TH2D*) h2_MB_raw->Clone(("h2_comb_" + tag).c_str());
     for(int ix=1; ix<=h2_comb->GetNbinsX(); ++ix){
@@ -198,7 +163,6 @@ static void process(TFile* fMB, TFile* fHI, TFile* fout,
     TH1D* hncollall_MB = (TH1D*) hncollall_MB_r->Clone(("hncollall_" + tag).c_str());
     NormBias2D(h2_comb, hncollall_MB);
 
-    // -------- per-centrality biased yield + truth + bias factor --------
     std::vector<TH1D*>  hjetpt_comb(nCent5), hncoll_c(nCent5),
                         htruth_samebin(nCent5), hbias(nCent5);
     std::vector<double> nev(nCent5), meanNcoll(nCent5);
@@ -236,7 +200,6 @@ static void process(TFile* fMB, TFile* fHI, TFile* fout,
         hbias[ic]->SetLineWidth  (2);
     }
 
-    // -------- Write bias factors + bias-factor ratios to ROOT file --------
     const std::vector<std::string> centTagW = {"0020", "2040", "4060", "6080", "80100"};
     if(fout){
         for(int ic = 0; ic < nCent5; ++ic){
@@ -255,10 +218,8 @@ static void process(TFile* fMB, TFile* fHI, TFile* fout,
         for(int ic = 0; ic < 2; ++ic) writeRatio(ic, 2); // vs 40-60%
     }
 
-    // -------- labels --------
     const double sphenixposx = 0.17, sphenixposy = 0.87, sphenix_ydiff = 0.06;
 
-    // -------- Plot: bias factor --------
     {
         TCanvas* cb = new TCanvas(("cb_all_" + tag).c_str(), "bias factor (combined)", 700, 600);
         cb->SetTicks(1,1);
@@ -292,12 +253,8 @@ static void process(TFile* fMB, TFile* fHI, TFile* fout,
         leg->SetTextSize(0.033);
         leg->Draw("same");
 
-        //drawText("#bf{#it{sPHENIX}} Internal",                 sphenixposx, sphenixposy,                 1, 21);
         drawText("#bf{Angantyr} MC Simulation",       sphenixposx, sphenixposy , 1, 23);
         drawText("O+O #kern[-0.34]{#sqrt{s_{NN}}} = 200 GeV",  sphenixposx, sphenixposy - sphenix_ydiff, 1, 21);
-        //drawText("Angantyr, anti-k_{t} R=0.4 full jets",       sphenixposx, sphenixposy - 2 * sphenix_ydiff, 1, 16);
-        //drawText("Angantyr",       sphenixposx, sphenixposy - 2 * sphenix_ydiff, 1, 16);
-        //drawText(tag == "inc" ? "Inclusive MB" : "smeared N_{ch}^{N&S} > 0.5",
         drawText(tag == "inc" ? "Inclusive MB" : "anti-k_{t} #kern[-0.8]{#it{R}}=0.4, |#eta| < 0.7",
                  sphenixposx, sphenixposy - sphenix_ydiff*2, 1, 20);
         drawText("3.51 < |#eta|^{ch} < 4.56 for cent. calib.", sphenixposx, sphenixposy - sphenix_ydiff*3, 1, 20);
@@ -306,7 +263,6 @@ static void process(TFile* fMB, TFile* fHI, TFile* fout,
         std::cout << "Saved biasfactor_" << tag << "_all.pdf\n";
     }
 
-    // -------- Plot: R_CP (biased + unbiased) per (num, ref) pair --------
     const std::vector<std::string> centTag = {"0020", "2040", "4060", "6080", "80100"};
 
     auto draw_one_pair = [&](int ic, int iref)
@@ -387,9 +343,6 @@ static void process(TFile* fMB, TFile* fHI, TFile* fout,
     for(int ic = 0; ic < 2; ++ic) draw_one_pair(ic, 2);
 }
 
-// =====================================================================
-// Driver
-// =====================================================================
 void draw_biasfactor_all(double cutPt = 30.0)
 {
     gStyle->SetOptStat(0);
@@ -400,9 +353,6 @@ void draw_biasfactor_all(double cutPt = 30.0)
     if(!fMB || fMB->IsZombie()){ std::cerr << "Cannot open MB file\n"; return; }
     if(!fHI || fHI->IsZombie()){ std::cerr << "Cannot open high-pT file\n"; return; }
 
-    // Option-2 weighted combine: rGlobal = sumW_HI_total / sumW_MB_total.
-    // hattempted bin1 in the HI file = sumWAttempted (run_macro_highpt.cc).
-    // hncollall->Integral() in the MB file = sumW of MB events post nColl/cent cuts.
     TH1D* hattempted_HI = (TH1D*) fHI->Get("hattempted");
     TH1D* hncollall_MB  = (TH1D*) fMB->Get("hncollall");
     if(!hattempted_HI || !hncollall_MB){

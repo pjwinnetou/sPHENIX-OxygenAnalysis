@@ -11,14 +11,10 @@
 namespace mbdeff {
 
 struct EffPair {
-  TH1D* h = nullptr;               // symmetric err = max(upper, lower) of asym interval
+  TH1D* h = nullptr;
   TGraphAsymmErrors* g = nullptr;  // true asymmetric errors (X errors = 0)
 };
 
-// Bayesian Jeffrey (Beta(0.5,0.5)) prior, CL=0.683 (~1σ).
-// Handles weighted histograms via TEfficiency::SetUseWeightedEvents().
-// Numerator is clipped to [0, denominator] so TEfficiency invariants hold even
-// when weighted Fill() lets the count drift slightly above the denominator.
 inline EffPair compute_eff_pair(const TH1D* hnum_in, const TH1D* hden_in,
                                 const std::string& name)
 {
@@ -59,8 +55,6 @@ inline EffPair compute_eff_pair(const TH1D* hnum_in, const TH1D* hden_in,
       out.h->SetBinError(ib, 0.0);
       continue;
     }
-    // Keep frequentist k/n as the central value; only the credible interval
-    // (kBJeffrey) is used for the error bars, re-anchored at p_kn.
     const double k    = hnum->GetBinContent(ib);
     const double p_kn = k / d;
 

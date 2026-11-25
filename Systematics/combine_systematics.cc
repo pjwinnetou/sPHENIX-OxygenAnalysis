@@ -1,11 +1,3 @@
-// combine_systematics.cc
-//
-// Combines OO systematic uncertainties and constructs RAA uncertainties.
-// RCP observables are OO-only.  OO-yield observables are written explicitly.
-// RAA observables combine OO numerator and pp denominator source-by-source:
-//   - JES/JER are correlated through (1 + dOO) / (1 + dpp) - 1.
-//   - Prior/iteration and OO-only sources are symmetrized and added through
-//     the usual fractional ratio uncertainty.
 
 #include <algorithm>
 #include <cmath>
@@ -23,6 +15,7 @@
 
 #include "/sphenix/user/jpark4/Utility/commonUtility.h"
 #include "/sphenix/user/jpark4/Utility/Style_jaebeom.h"
+#include "../Headers/jettreesetup.h"
 
 namespace
 {
@@ -69,31 +62,39 @@ namespace
 
   std::string get_rcp_histname(const std::string& src_name,
                                const std::string& obs,
-                               const std::string& var)
+                               const std::string& var,
+                               const char* rSuffix)
   {
     if (obs.substr(0, 12) == "rcp_lowcent_") {
       const std::string cent = obs.substr(12);
-      return Form("h_unc_rcp_lowcent_%s_%s_%s", src_name.c_str(), var.c_str(), cent.c_str());
+      return Form("h_unc_rcp_lowcent_%s_%s_%s_%s",
+                  src_name.c_str(), var.c_str(), cent.c_str(), rSuffix);
     }
 
     const std::string cent = obs.substr(4);
-    return Form("h_unc_rcp_%s_%s_%s", src_name.c_str(), var.c_str(), cent.c_str());
+    return Form("h_unc_rcp_%s_%s_%s_%s",
+                src_name.c_str(), var.c_str(), cent.c_str(), rSuffix);
   }
 
   std::vector<std::string> get_oo_yield_histnames(const std::string& src_name,
                                                   const std::string& obs,
-                                                  const std::string& var)
+                                                  const std::string& var,
+                                                  const char* rSuffix)
   {
     const std::string sel = selection_key_from_obs(obs);
     return {
-      Form("h_unc_oo_yield_%s_%s_%s", src_name.c_str(), var.c_str(), sel.c_str()),
-      Form("h_unc_spectrum_%s_%s_%s", src_name.c_str(), var.c_str(), sel.c_str())
+      Form("h_unc_oo_yield_%s_%s_%s_%s", src_name.c_str(), var.c_str(), sel.c_str(), rSuffix),
+      Form("h_unc_spectrum_%s_%s_%s_%s", src_name.c_str(), var.c_str(), sel.c_str(), rSuffix)
     };
   }
 
-  std::string get_pp_histname(const std::string& src_name, const std::string& var)
+  std::vector<std::string> get_pp_histnames(const std::string& src_name, const std::string& var,
+                                            const char* rSuffix)
   {
-    return Form("h_unc_xs_%s_%s", src_name.c_str(), var.c_str());
+    return {
+      Form("h_unc_xs_%s_%s_%s", src_name.c_str(), var.c_str(), rSuffix),
+      Form("h_unc_xs_%s_%s",    src_name.c_str(), var.c_str())
+    };
   }
 
   TH1D* get_first_hist(TFile* f, const std::vector<std::string>& names)
@@ -150,10 +151,12 @@ namespace
                        TH1D* htot_up,
                        TH1D* htot_down,
                        const std::vector<SysSource>& sources,
-                       const std::string& plot_dir)
+                       const std::string& plot_dir,
+                       const char* rSuffix,
+                       float rValue)
   {
-    TCanvas* c = new TCanvas(Form("c_sys_%s", obs.key.c_str()),
-                             Form("c_sys_%s", obs.key.c_str()), 700, 600);
+    TCanvas* c = new TCanvas(Form("c_sys_%s_%s", obs.key.c_str(), rSuffix),
+                             Form("c_sys_%s_%s", obs.key.c_str(), rSuffix), 700, 600);
     const bool is_ratio = is_ratio_observable(obs.key);
     c->SetTicks(1, 1);
     c->SetLeftMargin(0.13);
@@ -161,7 +164,7 @@ namespace
     c->SetTopMargin(0.05);
     c->SetBottomMargin(0.12);
 
-    TH1D* hframe = clone_owned(htot_up, "hframe_tmp");
+    TH1D* hframe = clone_owned(htot_up, Form("hframe_tmp_%s", rSuffix));
     hframe->Reset("ICES");
     hframe->SetMinimum(obs.ymin);
     hframe->SetMaximum(obs.ymax);
@@ -222,10 +225,11 @@ namespace
     drawText("#bf{#it{sPHENIX}} Preliminary", lx, ly,       kBlack, 24);
     drawText("O+O #kern[-0.34]{#sqrt{s_{NN}}} = 200 GeV", lx, ly - dy,   kBlack, 21);
     drawText(obs.plot_label.c_str(),                      lx, ly - 2*dy, kBlack, 21);
-    drawText("anti-k_{t} #kern[-0.64]{#it{R}}=0.4",                 lx, ly - 3*dy, kBlack, 21);
+    drawText(Form("anti-k_{t} #kern[-0.64]{#it{R}}=%.1f", rValue),
+             lx, ly - 3*dy, kBlack, 21);
 
     gSystem->mkdir(plot_dir.c_str(), true);
-    c->SaveAs(Form("%s/c_sys_%s.pdf", plot_dir.c_str(), obs.key.c_str()));
+    c->SaveAs(Form("%s/c_sys_%s_%s.pdf", plot_dir.c_str(), obs.key.c_str(), rSuffix));
     delete hframe;
     delete c;
   }
@@ -266,7 +270,9 @@ namespace
                               const std::vector<TH1D*>& hs_up,
                               const std::vector<TH1D*>& hs_down,
                               TFile* fout,
-                              const std::string& plot_dir)
+                              const std::string& plot_dir,
+                              const char* rSuffix,
+                              float rValue)
   {
     fout->cd();
     for (size_t is = 0; is < sources.size(); ++is) {
@@ -274,15 +280,15 @@ namespace
       hs_down[is]->Write();
     }
 
-    TH1D* htot_up = clone_owned(hs_up[0], Form("h_sys_total_up_%s", obs.key.c_str()));
-    TH1D* htot_down = clone_owned(hs_up[0], Form("h_sys_total_down_%s", obs.key.c_str()));
+    TH1D* htot_up = clone_owned(hs_up[0], Form("h_sys_total_up_%s_%s", obs.key.c_str(), rSuffix));
+    TH1D* htot_down = clone_owned(hs_up[0], Form("h_sys_total_down_%s_%s", obs.key.c_str(), rSuffix));
     htot_up->Reset();
     htot_down->Reset();
     make_total(hs_up, hs_down, htot_up, htot_down);
     htot_up->Write();
     htot_down->Write();
 
-    draw_sys_canvas(obs, hs_up, hs_down, htot_up, htot_down, sources, plot_dir);
+    draw_sys_canvas(obs, hs_up, hs_down, htot_up, htot_down, sources, plot_dir, rSuffix, rValue);
   }
 }
 
@@ -364,98 +370,106 @@ void combine_systematics(bool applyDijetCut = false)
     {"raa_6080", "R_{AA} 60-80%", -1.0, 1.0},
   };
 
-  for (const auto& obs : rcp_observables) {
-    std::vector<TH1D*> hs_up;
-    std::vector<TH1D*> hs_down;
-    for (size_t is = 0; is < sources.size(); ++is) {
-      TH1D* hup = static_cast<TH1D*>(f_oo[is]->Get(get_rcp_histname(sources[is].name, obs.key, "up").c_str()));
-      TH1D* hdn = static_cast<TH1D*>(f_oo[is]->Get(get_rcp_histname(sources[is].name, obs.key, "down").c_str()));
-      if (!hup || !hdn) {
-        std::cerr << "combine_systematics: missing RCP histograms for "
-                  << sources[is].name << " " << obs.key << std::endl;
-        return;
-      }
-      hs_up.push_back(clone_owned(hup, Form("h_sys_%s_up_%s", sources[is].name.c_str(), obs.key.c_str())));
-      hs_down.push_back(clone_owned(hdn, Form("h_sys_%s_down_%s", sources[is].name.c_str(), obs.key.c_str())));
-    }
-    write_source_and_total(obs, sources, hs_up, hs_down, fout, plot_dir);
-  }
+  for (int r = 0; r < kNR; ++r) {
+    const char* rs = kJetRSuffix[r];
+    const float  rv = kJetR[r];
 
-  for (const auto& obs : oo_observables) {
-    std::vector<TH1D*> hs_up;
-    std::vector<TH1D*> hs_down;
-    for (size_t is = 0; is < sources.size(); ++is) {
-      TH1D* hup = get_first_hist(f_oo[is], get_oo_yield_histnames(sources[is].name, obs.key, "up"));
-      TH1D* hdn = get_first_hist(f_oo[is], get_oo_yield_histnames(sources[is].name, obs.key, "down"));
-      if (!hup || !hdn) {
-        std::cerr << "combine_systematics: missing OO-yield histograms for "
-                  << sources[is].name << " " << obs.key << std::endl;
-        return;
-      }
-      hs_up.push_back(clone_owned(hup, Form("h_sys_%s_up_%s", sources[is].name.c_str(), obs.key.c_str())));
-      hs_down.push_back(clone_owned(hdn, Form("h_sys_%s_down_%s", sources[is].name.c_str(), obs.key.c_str())));
-    }
-    write_source_and_total(obs, sources, hs_up, hs_down, fout, plot_dir);
-  }
-
-  for (const auto& obs : raa_observables) {
-    std::vector<TH1D*> hs_up;
-    std::vector<TH1D*> hs_down;
-    const std::string oo_obs = (obs.key == "raa_incl")
-        ? "oo_yield_incl"
-        : Form("oo_yield_%s", selection_key_from_obs(obs.key).c_str());
-
-    for (size_t is = 0; is < sources.size(); ++is) {
-      TH1D* hoo_up = get_first_hist(f_oo[is], get_oo_yield_histnames(sources[is].name, oo_obs, "up"));
-      TH1D* hoo_down = get_first_hist(f_oo[is], get_oo_yield_histnames(sources[is].name, oo_obs, "down"));
-      if (!hoo_up || !hoo_down) {
-        std::cerr << "combine_systematics: missing OO-yield inputs for RAA "
-                  << sources[is].name << " " << obs.key << std::endl;
-        return;
-      }
-
-      TH1D* hsrc_up = nullptr;
-      TH1D* hsrc_down = nullptr;
-      if (sources[is].raa_mode == RaaMode::kCorrelatedRatio) {
-        TH1D* hpp_up = static_cast<TH1D*>(f_pp[is]->Get(get_pp_histname(sources[is].name, "up").c_str()));
-        TH1D* hpp_down = static_cast<TH1D*>(f_pp[is]->Get(get_pp_histname(sources[is].name, "down").c_str()));
-        if (!hpp_up || !hpp_down) {
-          std::cerr << "combine_systematics: missing pp inputs for correlated RAA "
-                    << sources[is].name << std::endl;
+    // RCP observables
+    for (const auto& obs : rcp_observables) {
+      std::vector<TH1D*> hs_up;
+      std::vector<TH1D*> hs_down;
+      for (size_t is = 0; is < sources.size(); ++is) {
+        TH1D* hup = static_cast<TH1D*>(f_oo[is]->Get(get_rcp_histname(sources[is].name, obs.key, "up", rs).c_str()));
+        TH1D* hdn = static_cast<TH1D*>(f_oo[is]->Get(get_rcp_histname(sources[is].name, obs.key, "down", rs).c_str()));
+        if (!hup || !hdn) {
+          std::cerr << "combine_systematics: missing RCP histograms for "
+                    << sources[is].name << " " << obs.key << " " << rs << std::endl;
           return;
         }
-        hsrc_up = make_correlated_raa_shift(
-            hoo_up, hpp_up, Form("h_sys_%s_up_%s", sources[is].name.c_str(), obs.key.c_str()));
-        hsrc_down = make_correlated_raa_shift(
-            hoo_down, hpp_down, Form("h_sys_%s_down_%s", sources[is].name.c_str(), obs.key.c_str()));
-      } else {
-        TH1D* hpp_up = nullptr;
-        TH1D* hpp_down = nullptr;
-        if (sources[is].raa_mode == RaaMode::kUncorrelated) {
-          hpp_up = static_cast<TH1D*>(f_pp[is]->Get(get_pp_histname(sources[is].name, "up").c_str()));
-          hpp_down = static_cast<TH1D*>(f_pp[is]->Get(get_pp_histname(sources[is].name, "down").c_str()));
+        hs_up.push_back(clone_owned(hup, Form("h_sys_%s_up_%s_%s", sources[is].name.c_str(), obs.key.c_str(), rs)));
+        hs_down.push_back(clone_owned(hdn, Form("h_sys_%s_down_%s_%s", sources[is].name.c_str(), obs.key.c_str(), rs)));
+      }
+      write_source_and_total(obs, sources, hs_up, hs_down, fout, plot_dir, rs, rv);
+    }
+
+    // OO-yield observables
+    for (const auto& obs : oo_observables) {
+      std::vector<TH1D*> hs_up;
+      std::vector<TH1D*> hs_down;
+      for (size_t is = 0; is < sources.size(); ++is) {
+        TH1D* hup = get_first_hist(f_oo[is], get_oo_yield_histnames(sources[is].name, obs.key, "up", rs));
+        TH1D* hdn = get_first_hist(f_oo[is], get_oo_yield_histnames(sources[is].name, obs.key, "down", rs));
+        if (!hup || !hdn) {
+          std::cerr << "combine_systematics: missing OO-yield histograms for "
+                    << sources[is].name << " " << obs.key << " " << rs << std::endl;
+          return;
+        }
+        hs_up.push_back(clone_owned(hup, Form("h_sys_%s_up_%s_%s", sources[is].name.c_str(), obs.key.c_str(), rs)));
+        hs_down.push_back(clone_owned(hdn, Form("h_sys_%s_down_%s_%s", sources[is].name.c_str(), obs.key.c_str(), rs)));
+      }
+      write_source_and_total(obs, sources, hs_up, hs_down, fout, plot_dir, rs, rv);
+    }
+
+    // RAA observables
+    for (const auto& obs : raa_observables) {
+      std::vector<TH1D*> hs_up;
+      std::vector<TH1D*> hs_down;
+      const std::string oo_obs = (obs.key == "raa_incl")
+          ? "oo_yield_incl"
+          : Form("oo_yield_%s", selection_key_from_obs(obs.key).c_str());
+
+      for (size_t is = 0; is < sources.size(); ++is) {
+        TH1D* hoo_up = get_first_hist(f_oo[is], get_oo_yield_histnames(sources[is].name, oo_obs, "up", rs));
+        TH1D* hoo_down = get_first_hist(f_oo[is], get_oo_yield_histnames(sources[is].name, oo_obs, "down", rs));
+        if (!hoo_up || !hoo_down) {
+          std::cerr << "combine_systematics: missing OO-yield inputs for RAA "
+                    << sources[is].name << " " << obs.key << " " << rs << std::endl;
+          return;
+        }
+
+        TH1D* hsrc_up = nullptr;
+        TH1D* hsrc_down = nullptr;
+        if (sources[is].raa_mode == RaaMode::kCorrelatedRatio) {
+          TH1D* hpp_up = get_first_hist(f_pp[is], get_pp_histnames(sources[is].name, "up", rs));
+          TH1D* hpp_down = get_first_hist(f_pp[is], get_pp_histnames(sources[is].name, "down", rs));
           if (!hpp_up || !hpp_down) {
-            std::cerr << "combine_systematics: missing pp inputs for uncorrelated RAA "
-                      << sources[is].name << std::endl;
+            std::cerr << "combine_systematics: missing pp inputs for correlated RAA "
+                      << sources[is].name << " " << rs << std::endl;
             return;
           }
+          hsrc_up = make_correlated_raa_shift(
+              hoo_up, hpp_up, Form("h_sys_%s_up_%s_%s", sources[is].name.c_str(), obs.key.c_str(), rs));
+          hsrc_down = make_correlated_raa_shift(
+              hoo_down, hpp_down, Form("h_sys_%s_down_%s_%s", sources[is].name.c_str(), obs.key.c_str(), rs));
+        } else {
+          TH1D* hpp_up = nullptr;
+          TH1D* hpp_down = nullptr;
+          if (sources[is].raa_mode == RaaMode::kUncorrelated) {
+            hpp_up = get_first_hist(f_pp[is], get_pp_histnames(sources[is].name, "up", rs));
+            hpp_down = get_first_hist(f_pp[is], get_pp_histnames(sources[is].name, "down", rs));
+            if (!hpp_up || !hpp_down) {
+              std::cerr << "combine_systematics: missing pp inputs for uncorrelated RAA "
+                        << sources[is].name << " " << rs << std::endl;
+              return;
+            }
+          }
+          hsrc_up = clone_owned(hoo_up, Form("h_sys_%s_up_%s_%s", sources[is].name.c_str(), obs.key.c_str(), rs));
+          hsrc_down = clone_owned(hoo_up, Form("h_sys_%s_down_%s_%s", sources[is].name.c_str(), obs.key.c_str(), rs));
+          hsrc_up->Reset();
+          hsrc_down->Reset();
+          make_uncorrelated_raa_pair(hoo_up, hoo_down, hpp_up, hpp_down, hsrc_up, hsrc_down);
         }
-        hsrc_up = clone_owned(hoo_up, Form("h_sys_%s_up_%s", sources[is].name.c_str(), obs.key.c_str()));
-        hsrc_down = clone_owned(hoo_up, Form("h_sys_%s_down_%s", sources[is].name.c_str(), obs.key.c_str()));
-        hsrc_up->Reset();
-        hsrc_down->Reset();
-        make_uncorrelated_raa_pair(hoo_up, hoo_down, hpp_up, hpp_down, hsrc_up, hsrc_down);
-      }
 
-      hs_up.push_back(hsrc_up);
-      hs_down.push_back(hsrc_down);
+        hs_up.push_back(hsrc_up);
+        hs_down.push_back(hsrc_down);
+      }
+      write_source_and_total(obs, sources, hs_up, hs_down, fout, plot_dir, rs, rv);
     }
-    write_source_and_total(obs, sources, hs_up, hs_down, fout, plot_dir);
   }
 
   fout->Close();
   for (auto* f : f_oo) f->Close();
   for (auto* f : f_pp) if (f) f->Close();
 
-  std::cout << "Done -> " << fout_name << " + " << plot_dir << "/c_sys_*.pdf" << std::endl;
+  std::cout << "Done -> " << fout_name << " + " << plot_dir << "/c_sys_*_r0X.pdf" << std::endl;
 }

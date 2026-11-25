@@ -30,15 +30,14 @@ namespace
    const char* kHanpujDir = "/sphenix/user/hanpuj/Dataset/Data";
    const char* kPpOldDir  = "/sphenix/user/jpark4/Analysis/Oxygen/sPHENIX-OxygenAnalysis/TTrees/Data/ppData";
 
-   constexpr float kVzCut     = 60.0f;
-   constexpr float kJetEtaCut = 0.7f;
-   constexpr float kPtLo      = 19.0f;
-   constexpr float kPtHi      = 70.0f;
+   constexpr float kVzCut     = 60.0;
+   constexpr float kJetEtaCut = 0.7;
+   constexpr float kPtLo      = 19.0;
+   constexpr float kPtHi      = 70.0;
    constexpr int   kMinRun    = 51093;
 
    struct Counts { long long uncalib = 0, calib = 0; bool ok = false; };
 
-   // Apply main skim cuts to one hanpuj run file, return jet counts in [19,70].
    Counts count_main(int run)
    {
       Counts r;
@@ -103,7 +102,7 @@ namespace
          }
          if (leadidx < 0 || subidx < 0) continue;
          float xj = energy->at(subidx) / energy->at(leadidx);
-         if (xj < 0.3f) continue;
+         if (xj < 0.3) continue;
          float dphi = std::fabs(phi->at(leadidx) - phi->at(subidx));
          if (dphi > M_PI)  dphi = 2*M_PI - dphi;
          if (dphi < -M_PI) dphi = 2*M_PI + dphi;
@@ -251,7 +250,6 @@ void run_by_run_ratio_19_70_parallel(int nthreads = 8)
    cout << "Runs: " << runs.size() << "  threads: " << nthreads << endl;
    if (runs.empty()) return;
 
-   // Round-robin assignment so each worker sees a mix of small/large run files.
    vector<vector<int>> chunks(nthreads);
    for (size_t i = 0; i < runs.size(); ++i) chunks[i % nthreads].push_back(runs[i]);
 
@@ -278,7 +276,6 @@ void run_by_run_ratio_19_70_parallel(int nthreads = 8)
    }
    if (!ok) cerr << "WARNING: one or more workers failed" << endl;
 
-   // Merge per-thread outputs into final file, sorted by run, with overall summary.
    struct Row { long long mu, pu, mc, pc; double ru, rc; };
    std::map<int, Row> all;
    for (int t = 0; t < nthreads; ++t) {
@@ -307,7 +304,6 @@ void run_by_run_ratio_19_70_parallel(int nthreads = 8)
        << "  ratio=" << (smc > 0 ? (double)spc / smc : -1.0) << "\n";
    out.close();
 
-   // remove per-thread txt files now that the merged file is written
    for (int t = 0; t < nthreads; ++t) {
       TString path = Form("run_by_run_ratio_19_70_thread%d.txt", t);
       gSystem->Unlink(path);

@@ -1,14 +1,6 @@
 #ifndef BKGREMOVAL_WORKFLOW_H
 #define BKGREMOVAL_WORKFLOW_H
 
-// Drop-in replacement for namespace UnfoldingWorkflow used by the bkg-removal
-// cross-check. Output filenames get an extra "_bkgremoved" suffix so they live
-// alongside (but never overwrite) the nominal Unfolding/FinalSpectra outputs.
-// Input file paths are rebased for execution from CrossChecks/BkgRemoval/:
-//   - histmaker_inputdata_file → local bkg-removed file
-//   - everything else under ../../<subsystem>/... so we still read the nominal
-//     corrections / MC inputs.
-
 #include <cstdlib>
 #include <string>
 #include "TString.h"
@@ -17,9 +9,6 @@
 
 namespace BkgRemovalWorkflow
 {
-  // Suffix selectable via env var BKGREMOVAL_SUFFIX (default "_bkgremoved").
-  // Set BKGREMOVAL_SUFFIX=_nobkgremoved to run the no-bkg-subtraction cross-check
-  // through the same chain scripts, producing parallel _nobkgremoved outputs.
   inline std::string suffix_tag()
   {
     const char* env = std::getenv("BKGREMOVAL_SUFFIX");

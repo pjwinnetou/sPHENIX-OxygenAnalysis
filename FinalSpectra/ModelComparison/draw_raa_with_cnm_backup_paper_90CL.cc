@@ -20,8 +20,6 @@
 
 namespace
 {
-  // Local copy of pp total luminosity; ppAnalysis/Headers/basicplotutils.h cannot
-  // be included alongside ../../Headers/basicplotutils.h (file-scope symbol collisions).
   constexpr double kPpTotalLumiPbInv = 21.27728;
 
   TGraphAsymmErrors* make_syst_graph(TGraphAsymmErrors* gnom, TH1D* h_up, TH1D* h_dn,
@@ -46,7 +44,6 @@ namespace
     return gsys;
   }
 
-  // Close a band polygon from upper/lower digitized curves (both left-to-right).
   TGraph* make_band_smooth(int nUp, const double* xUp, const double* yUp,
                            int nDn, const double* xDn, const double* yDn)
   {
@@ -68,14 +65,6 @@ void draw_raa_with_cnm()
   constexpr double xrangemin = 19.0;
   constexpr double xrangemax = 60.0;
 
-  // -----------------------------------------------------------------------
-  // CNM nPDF band points (digitized; lifted verbatim from
-  // figure_oo_200gev_cnm.C). Variable->label mapping kept consistent with
-  // the original file's legend:
-  //   gP  (epps21_* arrays) -> nNNPDF3.0
-  //   gT  (tuju21_* arrays) -> EPPS21
-  //   gE  (ennpdf_* arrays) -> TUJU21
-  // -----------------------------------------------------------------------
   const int nEP_up = 27;
   double epps21_xup[nEP_up] = {
       10.0,
@@ -205,7 +194,6 @@ void draw_raa_with_cnm()
       0.7439367311072057, 0.6971880492091389, 0.6553602811950792, 0.6110720562390158,
       0.5957};
 
-  // ---- inclusive data ----
   const std::string fin_name = "../final_spectra_OO_dijet0_ptrecoweight0";
   TFile* fin = TFile::Open(Form("%s.root", fin_name.c_str()), "READ");
   if (!fin || fin->IsZombie()) {
@@ -235,9 +223,6 @@ void draw_raa_with_cnm()
     }
   }
 
-  // ---- build theory bands (colors mirror figure_oo_200gev_cnm.C) ----
-  // Variable->label mapping kept from figure_oo_200gev_cnm.C:
-  //   epps21_*=nNNPDF, tuju21_*=EPPS21, ennpdf_*=TUJU21.
   TGraph* g_nnnpdf = make_band_smooth(nEP_up, epps21_xup, epps21_yup, nEP_dn, epps21_xdn, epps21_ydn);
   TGraph* g_epps   = make_band_smooth(nTU_up, tuju21_xup, tuju21_yup, nTU_dn, tuju21_xdn, tuju21_ydn);
   TGraph* g_tuju   = make_band_smooth(nEN_up, ennpdf_xup, ennpdf_yup, nEN_dn, ennpdf_xdn, ennpdf_ydn);
@@ -249,7 +234,6 @@ void draw_raa_with_cnm()
   g_tuju  ->SetFillColorAlpha(kOrange - 3, 0.35);
   g_tuju  ->SetLineColor(kOrange + 1); g_tuju  ->SetLineWidth(2);
 
-  // ---- canvas ----
   graa->SetMarkerColor(kBlack);
   graa->SetTitle("");
   graa->SetLineColor(kBlack);
@@ -289,8 +273,6 @@ void draw_raa_with_cnm()
     graa_sys->Draw("5 same");
   }
 
-  // Theory bands underneath the data points (fill + outline).
-  // Draw order: nNNPDF first (back), EPPS21 middle, TUJU21 last (front).
   g_nnnpdf->Draw("F same"); g_nnnpdf->Draw("L same");
   g_epps  ->Draw("F same"); g_epps  ->Draw("L same");
   g_tuju  ->Draw("F same"); g_tuju  ->Draw("L same");

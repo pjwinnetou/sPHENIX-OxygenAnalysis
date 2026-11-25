@@ -1,11 +1,3 @@
-// check_response_raw_counts.cc
-// Reads the MC tree and fills UNWEIGHTED response matrices (one count per
-// matched jet pair, regardless of event weight).  Reports any (reco, truth)
-// bin with fewer than 10 raw entries for the response matrices that go into
-// makeunfolding_baseline and makeunfolding (nominal).
-//
-// Usage (from the Unfolding/ directory):
-//   root -l -b -q check_response_raw_counts.cc
 
 #include <algorithm>
 #include <cmath>
@@ -43,10 +35,6 @@ namespace {
 
 void check_response_raw_counts()
 {
-  // ── raw-count response matrices (created BEFORE opening any file) ─────────
-  // "full"          → all events        (baseline + nominal)
-  // "half_response" → even events (i%2==0)
-  // "half_test"     → odd  events (i%2==1)
   TH2D* h_raw_full[kNSel]          = {};
   TH2D* h_raw_half_response[kNSel] = {};
   TH2D* h_raw_half_test[kNSel]     = {};
@@ -74,7 +62,7 @@ void check_response_raw_counts()
     h_raw_half_test[ic]->SetDirectory(nullptr);
   }
 
-  // ── MBD charge sum reweight ───────────────────────────────────────────────
+  // MBD charge sum reweight
   TH1D* h_mbd_ratio = nullptr;
   {
     TFile* fmbd = TFile::Open("../Corrections/plots_jet_centrality/ratio_mbd_charge_sum.root", "READ");
@@ -86,7 +74,7 @@ void check_response_raw_counts()
     if (!h_mbd_ratio) std::cerr << "WARNING: cannot load h_ratio_mbd_charge_sum; MBD weight = 1\n";
   }
 
-  // ── open MC tree ─────────────────────────────────────────────────────────
+  // open MC tree
   TFile* fmc = TFile::Open("../TTrees/MC/outree_skimjet_inclusive_merged.root", "READ");
   if (!fmc || fmc->IsZombie()) { std::cerr << "Cannot open MC file\n"; return; }
   TTree* tree = static_cast<TTree*>(fmc->Get("tree"));
@@ -117,7 +105,7 @@ void check_response_raw_counts()
   tree->SetBranchAddress("jet_truth_eta",     jet_truth_eta);
   tree->SetBranchAddress("jet_truth_phi",     jet_truth_phi);
 
-  // ── event loop ───────────────────────────────────────────────────────────
+  // event loop
   const Long64_t nentries = tree->GetEntries();
   for (Long64_t i = 0; i < nentries; ++i) {
     tree->GetEntry(i);
@@ -126,7 +114,6 @@ void check_response_raw_counts()
 
     if (!PassAnalysisEventCut(vz,mbd_nhits_south,mbd_nhits_north,mbd_charge_sum)) continue;
 
-    // Skip events with zero/negative weight (same guard as makeunfolding)
     const double w_mbd   = h_mbd_ratio ? h_mbd_ratio->GetBinContent(h_mbd_ratio->FindBin(mbd_charge_sum * GetMbdChargeSumScaleMC())) : 1.0;
     const double w_event = weight * (w_mbd > 0. ? w_mbd : 1.);
     if (w_event <= 0.0) continue;
@@ -193,7 +180,7 @@ void check_response_raw_counts()
   }
   fmc->Close();
 
-  // ── report bins with < kRawThresh raw entries ─────────────────────────────
+  // report bins with < kRawThresh raw entries
   struct LowBin {
     std::string tag;
     int    ix, iy;
@@ -223,7 +210,7 @@ void check_response_raw_counts()
     check(h_raw_half_test[ic],     "half_test_"     + cl);
   }
 
-  // ── print summary of low-statistics bins ──────────────────────────────────
+  // print summary of low-statistics bins
   std::cout << "\n========================================\n";
   std::cout << "Raw-count check: threshold = " << kRawThresh << " entries\n";
   std::cout << "========================================\n";
@@ -246,7 +233,7 @@ void check_response_raw_counts()
   }
   std::cout << "========================================\n\n";
 
-  // ── print full raw-count tables ───────────────────────────────────────────
+  // print full raw-count tables
   for (int ic = 0; ic < kNSel; ++ic) {
     const std::string cl = centrality_label(ic);
     std::cout << "\n--- FULL response matrix raw counts [" << cl << "] ---\n";

@@ -59,9 +59,6 @@ namespace
       if (x_center < kFitMin || x_center > kFitMax) continue;
       if (!std::isfinite(value) || !std::isfinite(error)) continue;
       if (den <= 0.0) continue;
-      // Binomial "B" error collapses to 0 when num==den (eff exactly 1).
-      // Replace with a Wilson-style placeholder so the chi2 fit still has weight
-      // and the point is drawn.
       if (error <= 0.0) error = 1.0 / std::sqrt(den);
 
       x.push_back(x_center);
@@ -89,8 +86,6 @@ namespace
 
     TF1* fit = new TF1(name, "[0] + [1]*x", xmin, xmax);
     fit->SetParameters(0.9, 0.0);
-    // Physical prior: MBD efficiency cannot rise with jet energy after the
-    // trigger plateau, so constrain slope <= 0. Allows flat or slight decline.
     fit->SetParLimits(1, -0.01, 0.0);
     fit->SetLineColor(kBlue + 1);
     fit->SetLineWidth(2);
@@ -155,9 +150,6 @@ namespace
       linear->SetLineColor(kBlue + 1);
       linear->SetLineWidth(best == linear ? 3 : 2);
       linear->SetLineStyle(best == linear ? 1 : 2);
-      // Do not SetRange here: keep the TF1's own fit range so downstream
-      // readers (compare_mc_vs_data_dijet1) don't see misleading extrapolation
-      // in cent3, where the fit range is restricted to [10, 30].
       linear->Draw("same");
     }
     if (expo) {
@@ -187,12 +179,6 @@ namespace
   }
 }
 
-// applyDijetCut switches the dijet-specific inputs/outputs.
-// applyDijetCut=false  → reads mbdeff_dijet0.root (with mbdeff.root as legacy fallback),
-//                        writes mbdeff_effall_fits_dijet0.root + mbdeff_effall_plots_dijet0/
-//                        (and also keeps legacy mbdeff_effall_fits.root + mbdeff_effall_plots/).
-// applyDijetCut=true   → reads mbdeff_dijet1.root, writes mbdeff_effall_fits_dijet1.root +
-//                        mbdeff_effall_plots_dijet1/.
 void fit_mbdeff_effall(const bool applyDijetCut = false)
 {
   gStyle->SetOptStat(0);
@@ -208,17 +194,8 @@ void fit_mbdeff_effall(const bool applyDijetCut = false)
 
   TFile* fin = TFile::Open(input_file.c_str(), "READ");
   if (!fin || fin->IsZombie()) {
-    // fallback to the legacy mbdeff.root for the dijet0 case
-    if (!applyDijetCut) {
-      std::cerr << "Falling back to legacy mbdeff.root" << std::endl;
-      if (fin) fin->Close();
-      input_file = kInputFile;
-      fin = TFile::Open(input_file.c_str(), "READ");
-    }
-    if (!fin || fin->IsZombie()) {
-      std::cerr << "Failed to open " << input_file << std::endl;
-      return;
-    }
+    std::cerr << "Failed to open " << input_file << std::endl;
+    return;
   }
 
   TFile* fout = TFile::Open(output_file.c_str(), "RECREATE");
@@ -237,8 +214,6 @@ void fit_mbdeff_effall(const bool applyDijetCut = false)
       "heffall_all"};
 
   for (const std::string& name : names) {
-    // Load num and den, rebin both, redivide with binomial errors so the
-    // fit operates on the rebinned efficiency rather than the per-1-GeV hist.
     const std::string heff_prefix = "heffall_";
     std::string num_name = name;
     std::string den_name = name;
@@ -263,9 +238,6 @@ void fit_mbdeff_effall(const bool applyDijetCut = false)
       hden->Rebin(kRebin);
     }
 
-    // Build the eff hist + asymmetric-error graph using the Jeffreys-prior
-    // credible interval (bounded to [0,1]). Avoids unphysical error bars
-    // running above 1 at eff=1 points.
     auto ep = mbdeff::compute_eff_pair(hnum, hden, name);
     TH1D* hist = ep.h;
     TGraphAsymmErrors* graph = ep.g;

@@ -1,11 +1,3 @@
-// Draw plots that use the truth-based Gaussian smearing produced by
-// apply_truth_smearing.cc.
-//
-//   Plot #1: MC reco (best-scaled) vs smeared (best-scaled)        — closure
-//   Plot #2: data MB vs smeared (best-scaled + r_best_calo weighted) — DvM
-//
-// Run from TruthETWeight/:
-//   root -l -b -q draw_truth_smearing.cc
 
 #include "TCanvas.h"
 #include "TFile.h"
@@ -140,7 +132,6 @@ void draw_truth_smearing()
         return;
     }
 
-    // Plot #1: MC reco best-scaled vs smeared best-scaled (closure).
     draw_ratio_overlay(h_mc_bestscale, h_smear_best,
                        "MC reco #times best scale",
                        "truth smeared #times best scale",
@@ -148,9 +139,6 @@ void draw_truth_smearing()
                        "Normalized counts", "MC reco / smeared",
                        Form("%s/c_calo_sumet_mc_vs_smear_bestscale.pdf", plot_dir), true);
 
-    // Plot #2: data vs smeared best-scaled + r_best_calo-weighted (replaces
-    // the old c_calo_sumet_data_vs_mc_truthprop.pdf). Restrict the drawn x-range
-    // to [0, 250] GeV (drawing only — histograms remain full-range).
     draw_ratio_overlay(h_data, h_smear_best_w,
                        "Data MB",
                        "Smeared x scaled x weighted",

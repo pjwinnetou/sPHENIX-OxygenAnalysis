@@ -361,8 +361,6 @@ void make_mbqa_hists(int nthreads = 150)
     std::exit(1);
   }
 
-  // Read the data totalcalo_et histogram from the HistMaker MB output (same one used
-  // to derive the ET scale and weights) and append it to mbqa_hists.root.
   TFile* fhm = TFile::Open(kHistMakerDataFile, "READ");
   if (!fhm || fhm->IsZombie()) {
     std::cerr << "ERROR: cannot open " << kHistMakerDataFile << std::endl;

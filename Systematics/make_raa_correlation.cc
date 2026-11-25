@@ -1,24 +1,3 @@
-// make_raa_correlation.cc
-//
-// Builds bin-by-bin covariance (Cov+, Cov-) and Pearson correlation
-// (rho+, rho-) matrices for each RAA observable, using the per-source
-// RAA shifts already written by combine_systematics.cc into
-// systematics_combined_dijet0_ptrecoweight0.root.
-//
-// Per source s, per bin i:
-//   d+_s(i) = max( up_s(i), down_s(i), 0 )
-//   d-_s(i) = min( up_s(i), down_s(i), 0 )
-// Cov+(i,j) = sum_s d+_s(i)*d+_s(j),  Cov-(i,j) = sum_s d-_s(i)*d-_s(j)
-// rho(i,j) = Cov(i,j) / sqrt(Cov(i,i)*Cov(j,j))
-//
-// Caveat: Iter / Prior / MBDeff / Background were symmetrized
-// (down = -|up|) inside combine_systematics, so they contribute as
-// fully bin-correlated within their source. JES/JER keep sign structure
-// from (1+dOO)/(1+dpp)-1.
-//
-// Writes:
-//   Systematics/raa_correlation_dijet0_ptrecoweight0.root
-//   Systematics/plots/dijet0/correlation/c_{cov,corr}_{pos,neg}_<obs>.pdf
 
 #include <algorithm>
 #include <cmath>

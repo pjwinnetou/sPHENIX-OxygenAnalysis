@@ -1,22 +1,3 @@
-// bintest — Phase B: re-do the truncated-reco unfolding using the
-// bintest-derived prior (from redo_prior_bintest.cc) instead of the nominal
-// prior. Implements per-truth-bin reweighting of the existing nominal
-// TH2 response: column-j multiplied by f_bintest(yc_j) / f_nominal(yc_j).
-//
-// Reads:
-//   ../unfolding_output_dijet0_ptrecoweight0.root   (nominal prior-weighted response)
-//   ../baseline_prior_weights_dijet0_ptrecoweight0.root   (nominal prior TF1)
-//   ./baseline_prior_weights_bintest_dijet0_ptrecoweight0.root (bintest prior TF1, from Phase A)
-//   ../itertotal_dijet0_ptrecoweight0_bin3to9.root  (selected iter per centrality)
-//   /sphenix/.../ppAnalysis/FinalSpectra/final_spectrum_pp.root (pp reference)
-//
-// Writes:
-//   final_spectra_OO_bintest_priorrederived_dijet0_ptrecoweight0.root
-//
-// Caveat: column-j scaling assumes the prior-weight is approximately constant
-// across each truth bin (truth bin widths are 5-10 GeV, prior functions are
-// smooth) — exact per-event reweighting would require re-running the MC TTree
-// pass.
 
 #include <cmath>
 #include <iostream>
@@ -138,8 +119,6 @@ void get_rcp_raa_bintest_priorrederived(int force_iter = -1)
 
     if (n_keep_reco < 0) n_keep_reco = h_reco_total->GetNbinsX() - 1;
 
-    // 1) Per-column reweight of the existing nominal-prior response TH2.
-    //    Column j (truth bin) scaled by r_j = f_bintest(yc_j) / f_nominal(yc_j).
     TH2D* h_response_rew = static_cast<TH2D*>(h_response->Clone(Form("h_response%s_rew", s.c_str())));
     h_response_rew->SetDirectory(nullptr);
     TH1D* h_truth_total_rew = static_cast<TH1D*>(h_truth_total->Clone(Form("h_truth_total%s_rew", s.c_str())));
@@ -164,9 +143,6 @@ void get_rcp_raa_bintest_priorrederived(int force_iter = -1)
       }
     }
 
-    // 2) Rebuild h_reco_total under the new prior:
-    //    fakes_i = h_reco_total_old - ProjX(h_response_old)
-    //    h_reco_total_new = ProjX(h_response_rew) + fakes_i
     TH1D* projx_old = static_cast<TH1D*>(h_response->ProjectionX(Form("projx_old%s", s.c_str())));
     TH1D* projx_new = static_cast<TH1D*>(h_response_rew->ProjectionX(Form("projx_new%s", s.c_str())));
     TH1D* h_reco_total_rew = static_cast<TH1D*>(h_reco_total->Clone(Form("h_reco_total%s_rew", s.c_str())));
@@ -312,7 +288,6 @@ void get_rcp_raa_bintest_priorrederived(int force_iter = -1)
   for (int ic = 0; ic < nCentBins - 1; ++ic) h_rcp[ic]->Write(Form("h_rcp_%d", ic));
   fout->Close();
 
-  // Print: RAA bintest (prior-fixed) vs bintest (original) at truth bin centers
   std::cout << "\n=== RAA (cent_all): bintest with re-derived prior ===\n";
   for (int i = 0; i < graa->GetN(); ++i) {
     std::cout << "  pT=" << graa->GetPointX(i)

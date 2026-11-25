@@ -13,6 +13,7 @@
 #include "/sphenix/user/jpark4/Utility/Style_jaebeom.h"
 
 #include "../Headers/basicplotutils.h"
+#include "../Headers/jettreesetup.h"
 
 namespace
 {
@@ -108,40 +109,43 @@ void draw_unfold_iter_total_metric(const char* root_file,
 
   gSystem->mkdir(plot_dir, true);
 
-  for (int isel = 0; isel <= nCentBins; ++isel) {
-    const char* slabel = selection_label(isel);
+  for (int r = 0; r < kNR; ++r) {
+    const char* rs = kJetRSuffix[r];
+    for (int isel = 0; isel <= nCentBins; ++isel) {
+      const char* slabel = selection_label(isel);
 
-    TH1D* h_iter = static_cast<TH1D*>(f->Get(Form("h_iter_variation_scalar_%s", slabel)));
-    TH1D* h_data = static_cast<TH1D*>(f->Get(Form("h_data_stat_scalar_%s", slabel)));
-    TH1D* h_mc = static_cast<TH1D*>(f->Get(Form("h_mc_stat_scalar_%s", slabel)));
-    TH1D* h_total = static_cast<TH1D*>(f->Get(Form("h_total_metric_scalar_%s", slabel)));
-    auto* pfirst = static_cast<TParameter<int>*>(f->Get(Form("active_first_bin_%s", slabel)));
-    auto* plast = static_cast<TParameter<int>*>(f->Get(Form("active_last_bin_%s", slabel)));
-    auto* pbest = static_cast<TParameter<int>*>(f->Get(Form("selected_iter_total_metric_%s", slabel)));
+      TH1D* h_iter = static_cast<TH1D*>(f->Get(Form("h_iter_variation_scalar_%s_%s", slabel, rs)));
+      TH1D* h_data = static_cast<TH1D*>(f->Get(Form("h_data_stat_scalar_%s_%s", slabel, rs)));
+      TH1D* h_mc = static_cast<TH1D*>(f->Get(Form("h_mc_stat_scalar_%s_%s", slabel, rs)));
+      TH1D* h_total = static_cast<TH1D*>(f->Get(Form("h_total_metric_scalar_%s_%s", slabel, rs)));
+      auto* pfirst = static_cast<TParameter<int>*>(f->Get(Form("active_first_bin_%s_%s", slabel, rs)));
+      auto* plast = static_cast<TParameter<int>*>(f->Get(Form("active_last_bin_%s_%s", slabel, rs)));
+      auto* pbest = static_cast<TParameter<int>*>(f->Get(Form("selected_iter_total_metric_%s_%s", slabel, rs)));
 
-    if (!h_iter || !h_data || !h_mc || !h_total || !pfirst || !plast || !pbest) {
-      std::cerr << "Missing objects for " << slabel << " in " << root_file << std::endl;
-      continue;
+      if (!h_iter || !h_data || !h_mc || !h_total || !pfirst || !plast || !pbest) {
+        std::cerr << "Missing objects for " << slabel << " " << rs << " in " << root_file << std::endl;
+        continue;
+      }
+
+      const int first_bin = pfirst->GetVal();
+      const int last_bin = plast->GetVal();
+      const int nbins = std::max(1, last_bin - first_bin + 1);
+      const double scale = 1.0 / std::sqrt(static_cast<double>(nbins));
+
+      TH1D* h_iter_norm = normalized_clone(h_iter, Form("%s_norm", h_iter->GetName()), scale);
+      TH1D* h_data_norm = normalized_clone(h_data, Form("%s_norm", h_data->GetName()), scale);
+      TH1D* h_mc_norm = normalized_clone(h_mc, Form("%s_norm", h_mc->GetName()), scale);
+      TH1D* h_total_norm = normalized_clone(h_total, Form("%s_norm", h_total->GetName()), scale);
+
+      draw_scalar_metrics(h_iter_norm, h_data_norm, h_mc_norm, h_total_norm,
+                          cent_text(isel), pbest->GetVal(),
+                          Form("%s/c_total_metric_%s_%s.pdf", plot_dir, slabel, rs));
+
+      delete h_iter_norm;
+      delete h_data_norm;
+      delete h_mc_norm;
+      delete h_total_norm;
     }
-
-    const int first_bin = pfirst->GetVal();
-    const int last_bin = plast->GetVal();
-    const int nbins = std::max(1, last_bin - first_bin + 1);
-    const double scale = 1.0 / std::sqrt(static_cast<double>(nbins));
-
-    TH1D* h_iter_norm = normalized_clone(h_iter, Form("%s_norm", h_iter->GetName()), scale);
-    TH1D* h_data_norm = normalized_clone(h_data, Form("%s_norm", h_data->GetName()), scale);
-    TH1D* h_mc_norm = normalized_clone(h_mc, Form("%s_norm", h_mc->GetName()), scale);
-    TH1D* h_total_norm = normalized_clone(h_total, Form("%s_norm", h_total->GetName()), scale);
-
-    draw_scalar_metrics(h_iter_norm, h_data_norm, h_mc_norm, h_total_norm,
-                        cent_text(isel), pbest->GetVal(),
-                        Form("%s/c_total_metric_%s.pdf", plot_dir, slabel));
-
-    delete h_iter_norm;
-    delete h_data_norm;
-    delete h_mc_norm;
-    delete h_total_norm;
   }
 
   f->Close();
@@ -151,6 +155,6 @@ void draw_unfold_iter_total_metric()
 {
   draw_unfold_iter_total_metric("itertotal_dijet0_ptrecoweight0_fullrange.root",
                                 "plots_unfolding_itertotal_dijet0_ptrecoweight0/fullrange");
-  draw_unfold_iter_total_metric("itertotal_dijet0_ptrecoweight0_bin3to8.root",
-                                "plots_unfolding_itertotal_dijet0_ptrecoweight0/bin3to8");
+  draw_unfold_iter_total_metric("itertotal_dijet0_ptrecoweight0_bin4to9.root",
+                                "plots_unfolding_itertotal_dijet0_ptrecoweight0/bin4to9");
 }

@@ -1,8 +1,3 @@
-// figure_oo_200gev_cnm.C
-// Jet nuclear modification factor R_OO in O+O collisions at sqrt(s_NN) = 200 GeV
-// MadGraph5_aMC@NLO + Pythia8 with EPPS21, TUJU21, eNNPDF30 nPDF uncertainty bands
-// anti-kT jets, R = 0.4, |eta_jet| < 0.6
-// Band boundaries digitized from reference figure (cnmpoints.txt).
 
 #include "TCanvas.h"
 #include "TH1F.h"
@@ -13,8 +8,6 @@
 #include "TStyle.h"
 #include "TROOT.h"
 
-// Build a smooth closed polygon from digitized upper/lower curve points.
-// Both arrays assumed left-to-right in x; lower edge is reversed inside.
 TGraph* MakeBandSmooth(int nUp, const double* xUp, const double* yUp,
                         int nDn, const double* xDn, const double* yDn) {
     const int kMax = 200;
@@ -30,8 +23,6 @@ void figure_oo_200gev_cnm() {
     gROOT->ProcessLine(".x /Users/jamesnagle/Documents/NagleArea/PlotStyle.C");
     gROOT->SetBatch(kTRUE);
 
-    // ---- nNNPDF3.0 upper (27 points: 25 digitized + extrapolated endpoints) ---
-    // Left: slope from pts 0-1 → y(10)=1.1523; Right: slope=0 → y(50)=1.1216
     const int nEP_up = 27;
     double epps21_xup[nEP_up] = {
         10.0,
@@ -56,8 +47,6 @@ void figure_oo_200gev_cnm() {
         1.1216
     };
 
-    // ---- nNNPDF3.0 lower (30 points: 28 digitized + extrapolated endpoints) --
-    // Left: slope=0 → y(10)=0.9764; Right: linear → y(50)=0.7405
     const int nEP_dn = 30;
     double epps21_xdn[nEP_dn] = {
         10.0,
@@ -82,8 +71,6 @@ void figure_oo_200gev_cnm() {
         0.7405
     };
 
-    // ---- EPPS21 upper (28 points: 26 digitized + extrapolated endpoints) ----
-    // Left: linear → y(10)=1.1417; Right: linear → y(50)=1.0693
     const int nTU_up = 28;
     double tuju21_xup[nTU_up] = {
         10.0,
@@ -108,8 +95,6 @@ void figure_oo_200gev_cnm() {
         1.0693
     };
 
-    // ---- EPPS21 lower (29 points: 27 digitized + extrapolated endpoints) ----
-    // Left: linear → y(10)=0.9637; Right: linear → y(50)=0.9151
     const int nTU_dn = 29;
     double tuju21_xdn[nTU_dn] = {
         10.0,
@@ -134,8 +119,6 @@ void figure_oo_200gev_cnm() {
         0.9151
     };
 
-    // ---- TUJU21 upper (29 points: 27 digitized + extrapolated endpoints) ----
-    // Left: linear → y(10)=1.1012; Right: linear → y(50)=1.0201
     const int nEN_up = 29;
     double ennpdf_xup[nEN_up] = {
         10.0,
@@ -160,8 +143,6 @@ void figure_oo_200gev_cnm() {
         1.0201
     };
 
-    // ---- TUJU21 lower (30 points: 28 digitized + extrapolated endpoints) ----
-    // Left: slope=0 → y(10)=1.0072; Right: linear → y(50)=0.5957
     const int nEN_dn = 30;
     double ennpdf_xdn[nEN_dn] = {
         10.0,
@@ -199,8 +180,6 @@ void figure_oo_200gev_cnm() {
     frame->GetYaxis()->SetNdivisions(8, 5, 0, kTRUE);  // 0.5-1.3 in 0.1 steps
     frame->Draw("AXIS");
 
-    // Draw bands: TUJU21 first (back), EPPS21, nNNPDF3.0 last (front)
-    // Groups 5&6 = TUJU21 (salmon), Groups 3&4 = EPPS21 (purple), Groups 1&2 = nNNPDF3.0 (cyan)
     TGraph* gE = MakeBandSmooth(nEN_up, ennpdf_xup, ennpdf_yup, nEN_dn, ennpdf_xdn, ennpdf_ydn);
     gE->SetFillColorAlpha(kOrange - 3, 0.3);
     gE->SetLineColor(kOrange + 1);

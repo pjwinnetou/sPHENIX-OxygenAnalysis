@@ -1,0 +1,18 @@
+Executable   = condor_wrapper_p15.sh
+Universe     = vanilla
+Input        = /dev/null
+Initialdir   = /gpfs/mnt/gpfs02/sphenix/user/jpark4/Analysis/Oxygen/sPHENIX-OxygenAnalysis/Unfolding
+Output       = $(Initialdir)/log/p15_dijet0.out
+Error        = $(Initialdir)/log/p15_dijet0.err
+Log          = /tmp/jpark4/p15_dijet0.condorlog
+
+RequestCpus    = 40
+RequestMemory  = 40 GB
+Requirements   = (Cpus >= 40)
+GetEnv         = False
+Notification   = Never
+ShouldTransferFiles = NO
+
+PeriodicHold  = (NumJobStarts >= 1 && JobStatus == 1)
+
+Queue 1

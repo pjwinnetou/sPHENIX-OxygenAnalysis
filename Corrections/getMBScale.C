@@ -1,6 +1,3 @@
-// Draw and save the MB calo-scale and MBD-charge-scale scan / ratio-fit products.
-// Run from HistMaker/:
-//   root -l getMBScale.C
 
 #include "TCanvas.h"
 #include "TF1.h"
@@ -140,9 +137,7 @@ void getMBScale()
     const double sphenixposx = 0.61, sphenixposy = 0.87, sphenix_ydiff = 0.07;
     const double xpos = 0.61, ypos = 0.73, ydiff = 0.06;
 
-    // ════════════════════════════════════════════════════════════════════════
     //  1.  TOTAL CALO ET SCALE
-    // ════════════════════════════════════════════════════════════════════════
     {
         const double scan_lo      = 50.;
         const double scan_hi      = 220.;
@@ -281,14 +276,12 @@ void getMBScale()
         hd_ref->GetYaxis()->CenterTitle();
         hd_ref->Draw("Hist");
         hm_raw->Draw("Hist same");
-        //hm_13->Draw("Hist same");
         hm_above->Draw("Hist same");
         hm_best->Draw("Hist same");
         TLegend *leg = new TLegend(0.55, 0.28, 0.93, 0.55);
         leg->SetBorderSize(0); leg->SetFillStyle(0); leg->SetTextSize(0.038);
         leg->AddEntry(hd_ref,  "Data", "l");
         leg->AddEntry(hm_raw,  "MC (x1.00)", "l");
-        //leg->AddEntry(hm_13,   "MC (x1.30)", "l");
         leg->AddEntry(hm_above, Form("MC (x%.2f)", scales[idx_above_best]), "l");
         leg->AddEntry(hm_best, Form("MC (x%.2f, best)", scales[best_idx]), "l");
         leg->Draw();
@@ -316,7 +309,6 @@ void getMBScale()
         r_above->Draw("Hist same");
         r_best->Draw("Hist same");
         f_ratio_best->SetRange(ratio_fit_lo, ratio_draw_hi);
-        //f_ratio_best->Draw("same");
         TLine *line = new TLine(r_raw->GetXaxis()->GetXmin(), 1., r_raw->GetXaxis()->GetXmax(), 1.);
         line->SetLineStyle(2); line->SetLineColor(kGray+1); line->Draw();
         c_comp->SaveAs(Form("%s/c_calo_scale_comp.pdf", plot_dir));
@@ -342,9 +334,7 @@ void getMBScale()
         std::cout << "Saved calo ET scale fit products to " << out_dir << "/mb_calo_scale_fit.root" << std::endl;
     }
 
-    // ════════════════════════════════════════════════════════════════════════
     //  2.  MBD CHARGE SUM SCALE
-    // ════════════════════════════════════════════════════════════════════════
     {
         const double scan_lo = 20.;
         const double scan_hi = 250.;

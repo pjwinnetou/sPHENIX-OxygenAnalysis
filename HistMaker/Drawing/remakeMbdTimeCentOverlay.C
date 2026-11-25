@@ -96,7 +96,6 @@ void remakeMbdTimeCentOverlay(bool applyDijetCut=true, bool applyTimeShiftCorrec
   drawText(dijet_label.c_str(), 0.67,0.57,1,14);
   c_sub_jet_mbd_time_cent_overlay->SaveAs(Form("%s/%s_isMB%d.pdf", plotdir.c_str(), c_sub_jet_mbd_time_cent_overlay->GetName(), isMB));
 
-  // Corrected overlay (emcal-frac timing shift applied per-jet at fill time)
   TH1D* h_sub_jet_mbd_time_corrected = applyTimeShiftCorrection ? (TH1D*)f->Get("h_sub_jet_mbd_time_corrected") : nullptr;
   if(h_sub_jet_mbd_time_corrected){
     TH1D* h_sub_jet_mbd_time_corrected_cent[nCentBins] = {};

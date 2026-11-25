@@ -1,22 +1,3 @@
-// make_rcp_correlation.cc
-//
-// Builds bin-by-bin covariance (Cov+, Cov-) and Pearson correlation
-// (rho+, rho-) matrices for each RCP observable, summed across the
-// per-source systematics already written under Systematics/<FAMILY>/.
-//
-// Per source s, per bin i:
-//   d+_s(i) = max( up_s(i), down_s(i), 0 )
-//   d-_s(i) = min( up_s(i), down_s(i), 0 )
-//
-// Cov+(i,j) = sum_s d+_s(i) * d+_s(j)
-// Cov-(i,j) = sum_s d-_s(i) * d-_s(j)
-// rho(i,j)  = Cov(i,j) / sqrt(Cov(i,i) * Cov(j,j))
-//
-// Reads:
-//   Systematics/<FAMILY>/<family>_systematics_dijet0_ptrecoweight0.root
-// Writes:
-//   Systematics/rcp_correlation_dijet0_ptrecoweight0.root
-//   Systematics/plots/dijet0/correlation/c_{cov,corr}_{pos,neg}_<obs>.pdf
 
 #include <algorithm>
 #include <cmath>

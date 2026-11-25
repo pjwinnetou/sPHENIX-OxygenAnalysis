@@ -240,7 +240,7 @@ static bool skimjet_thread(bool isMB, Long64_t start, Long64_t end, int thread)
         _vz = vz;
         _centbin = centbin;
         _mbd_charge_sum = mbd_charge_south + mbd_charge_north;
-        const float mbd_mean_time_safe = std::isfinite(mbd_mean_time) ? mbd_mean_time : -999.f;
+        const float mbd_mean_time_safe = std::isfinite(mbd_mean_time) ? mbd_mean_time : -999.;
         _mbd_mean_time = mbd_mean_time_safe;
         _mbd_nhits_north = mbd_nhits_north;
         _mbd_nhits_south = mbd_nhits_south;
@@ -255,7 +255,6 @@ static bool skimjet_thread(bool isMB, Long64_t start, Long64_t end, int thread)
             if (jet_sub_e[j] < 0) continue;
             if (nJetsSubOut >= kMaxBranch) break;
             if (jet_sub_e[j] < jet_energy_cut) continue;
-            //if(InBadJetRegion(jet_sub_phi[j], jet_sub_eta[j])) continue;
             jet_sub_e_out[nJetsSubOut] = jet_sub_e[j];
             jet_sub_pt_out[nJetsSubOut] = jet_sub_pt[j];
             jet_sub_eta_out[nJetsSubOut] = jet_sub_eta[j];

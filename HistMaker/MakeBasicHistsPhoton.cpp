@@ -111,7 +111,7 @@ void MakeBasicHistsPhoton(bool isMC=false, bool isMB=false)
         if(bool_isrecoil_jet){
             if(!InBadJetRegion(leading_cluster_jet_phi, leading_cluster_jet_eta)){
                 FillDphiXjg(h_dphi, h_xjg, leading_cluster_jet_dphi, leading_cluster_jet_xjg);
-                if(leading_cluster_jet_dphi > 3.*M_PI/4.&& leading_cluster_pt>15 && leading_cluster_bdt>bdtcut){// && leading_cluster_bdt>bdtcut && leading_cluster_iso04_hcal<isohcalcut && leading_cluster_iso04_emcal<isoemcalcut){
+                if(leading_cluster_jet_dphi > 3.*M_PI/4.&& leading_cluster_pt>15 && leading_cluster_bdt>bdtcut){
                     int thiscentbin = FindCentBin(mbd_charge_sum);
                     if(thiscentbin!=-1)
                     {
@@ -122,7 +122,7 @@ void MakeBasicHistsPhoton(bool isMC=false, bool isMB=false)
             }
             if(!InBadJetRegion(leading_cluster_sub_jet_phi, leading_cluster_sub_jet_eta)){
                 FillDphiXjg(h_dphi_sub, h_xjg_sub, leading_cluster_sub_jet_dphi, leading_cluster_sub_jet_xjg);
-                if(leading_cluster_sub_jet_dphi > 3.*M_PI/4.&& leading_cluster_pt>15 && leading_cluster_bdt>bdtcut){// && leading_cluster_bdt>bdtcut && leading_cluster_iso04_hcal<isohcalcut && leading_cluster_iso04_emcal<isoemcalcut){
+                if(leading_cluster_sub_jet_dphi > 3.*M_PI/4.&& leading_cluster_pt>15 && leading_cluster_bdt>bdtcut){
                     int thiscentbin = FindCentBin(mbd_charge_sum);
                     h_cluster_pt_bkgrm_recoiljet->Fill(leading_cluster_pt);
                     if(thiscentbin==0) h_cluster_pt_bkgrm_recoiljet_cent->Fill(leading_cluster_pt);

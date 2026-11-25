@@ -15,7 +15,7 @@
 namespace {
 
 struct CountResult {
-  Long64_t num   = 0;  // |vz|<60 & Nhit_S>=1 & Nhit_N>=1 & trig[14]==1
+  Long64_t num   = 0;
   Long64_t denom = 0;  // trig[14]==1 & |vz|<250
 };
 
@@ -61,7 +61,7 @@ bool CountRange(const char* input, Long64_t start, Long64_t end, int worker_id, 
     tree->SetBranchStatus(br, 1);
   }
 
-  Float_t vz = 0.f;
+  Float_t vz = 0.;
   Short_t nhits_s = 0, nhits_n = 0;
   Bool_t  scaled_trigger_bit[64] = {};
   tree->SetBranchAddress("vz", &vz);
@@ -86,9 +86,9 @@ bool CountRange(const char* input, Long64_t start, Long64_t end, int worker_id, 
     }
     tree->GetEntry(i);
     if (scaled_trigger_bit[14] != 1) continue;
-    if (std::abs(vz) >= 250.0f) continue;
+    if (std::abs(vz) >= 250.0) continue;
     ++out.denom;
-    if (std::abs(vz) < 60.0f && nhits_s >= 1 && nhits_n >= 1) {
+    if (std::abs(vz) < 60.0 && nhits_s >= 1 && nhits_n >= 1) {
       ++out.num;
     }
   }

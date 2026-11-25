@@ -1,19 +1,3 @@
-// bintest: re-do nominal (dijet0, ptrecoweight0) unfolding with the last reco
-// bin [60,70] dropped, then compute RAA/RCP. Reuses the existing nominal
-// response TH2 + data hist from ../unfolding_output_dijet0_ptrecoweight0.root.
-// Does NOT touch any main code or any file outside bintest/.
-//
-// Truncation strategy:
-//   - keep reco bins 1..n_reco-1 (= [16..60]); drop the last bin [60,70].
-//   - keep truth binning unchanged.
-//   - rebuild a RooUnfoldResponse from the truncated TH2 (matched-only).
-//   - recompute efficiency = Y-projection(h_response_trunc) / h_truth_total.
-//   - rebuild purity = X-projection(h_response_trunc) / h_reco_total_trunc.
-//   - data: drop the last reco bin too, then * purity_trunc, then Bayes-unfold.
-//   - divide unfolded by efficiency_NEW, scale by 1/eta_acceptance, /bin width,
-//     then /OOCrossSectionNorm.
-//   - RAA = sigma_OO / sigma_pp (A^2 absorbed in OOCrossSectionNorm).
-//   - RCP = ratio of cent_i / cent_{nCentBins-1} scaled by Ncoll.
 
 #include <iostream>
 #include <string>
@@ -39,11 +23,8 @@ namespace
     return (isel == 0) ? "" : Form("_cent%d", isel - 1);
   }
 
-  // Build a TH1D with the kept reco binning (drop the last reco bin).
   TH1D* make_truncated_reco_1d(const char* name, TH1D* src, const int n_keep)
   {
-    // n_keep = number of reco bins we keep (drop the last).
-    // Copy bin edges 0..n_keep from src binning.
     std::vector<double> edges;
     for (int i = 1; i <= n_keep + 1; ++i) {
       edges.push_back(src->GetBinLowEdge(i));
@@ -59,7 +40,6 @@ namespace
     return h;
   }
 
-  // Build a TH2D (reco × truth) with the kept reco binning, full truth binning.
   TH2D* make_truncated_response_2d(const char* name, TH2D* src, const int n_keep_reco)
   {
     const int nTruth = src->GetNbinsY();
@@ -109,7 +89,6 @@ void get_rcp_raa_bintest(int force_iter = -1)
     return;
   }
 
-  // Selected iterations (per centrality) — from nominal total-metric file.
   const int nSelections = nCentBins + 1;
   int itersel[nSelections] = {1, 1, 1, 1, 1};  // safe fallback
   {
@@ -172,7 +151,6 @@ void get_rcp_raa_bintest(int force_iter = -1)
     TH1D* h_data_t = make_truncated_reco_1d(
         Form("h_data_reco%s_trunc", s.c_str()), h_data, n_keep_reco);
 
-    // Projections of the truncated response (matched marginals on the truncated reco range).
     TH1D* h_reco_matched_trunc = projection_x_full(
         Form("h_reco_matched%s_trunc", s.c_str()), h_response_trunc);
     TH1D* h_truth_matched_trunc = projection_y_full(
@@ -180,22 +158,16 @@ void get_rcp_raa_bintest(int force_iter = -1)
     h_reco_matched_trunc->SetDirectory(nullptr);
     h_truth_matched_trunc->SetDirectory(nullptr);
 
-    // Purity on the truncated reco range: matched / total (both truncated).
     TH1D* h_purity_t = static_cast<TH1D*>(h_reco_matched_trunc->Clone(
         Form("h_purity%s_trunc", s.c_str())));
     h_purity_t->SetDirectory(nullptr);
     h_purity_t->Divide(h_reco_total_trunc);
 
-    // Efficiency = matched_truth (from truncated response) / total_truth (unchanged).
     TH1D* h_eff_t = static_cast<TH1D*>(h_truth_matched_trunc->Clone(
         Form("h_efficiency%s_trunc", s.c_str())));
     h_eff_t->SetDirectory(nullptr);
     h_eff_t->Divide(h_truth_total);
 
-    // Build the matched-only RooUnfoldResponse with truncated reco.
-    // (h_reco_matched_trunc and h_truth_matched_trunc are the X/Y projections of
-    // h_response_trunc — so this is the "matched-only" RooUnfoldResponse used by
-    // the nominal Pattern B (data × purity / ÷ efficiency) workflow.)
     RooUnfoldResponse response(h_reco_matched_trunc, h_truth_matched_trunc, h_response_trunc);
     response.SetName(Form("response%s_trunc", s.c_str()));
 
@@ -218,7 +190,6 @@ void get_rcp_raa_bintest(int force_iter = -1)
     h_yield_per_event->SetDirectory(nullptr);
     h_yield_per_event->Scale(1.0 / OOSampledEventsForSelection(isel));
 
-    // sigma_OO / A^2 (= what get_final_spectra.cc stores as h_cross_section)
     h_unf->Scale(1.0 / OOCrossSectionNormForSelection(isel));
 
     hunfolded[isel] = h_unf;
@@ -251,11 +222,6 @@ void get_rcp_raa_bintest(int force_iter = -1)
     std::cerr << "Failed to load pp reference; will skip RAA" << std::endl;
   }
 
-  // Build RAA per centrality (incl. cent_all = isel 0).
-  // Truth-binning indices used by the nominal: i in [2..8] inclusive (loop
-  // condition `i<2 || i>=9` skips i<2 and i>=9; the kept range is 2..8).
-  // We KEEP the full truth axis here — the truncation was in the reco
-  // direction only. We continue to quote the same truth-bin range.
   TH1D* h_raa = static_cast<TH1D*>(hunfolded[0]->Clone("h_raa"));
   h_raa->Reset("ICES");
   h_raa->SetDirectory(nullptr);
@@ -328,8 +294,6 @@ void get_rcp_raa_bintest(int force_iter = -1)
     }
   }
 
-  // RCP: (cent_i / cent_{most-peripheral}) * Ncoll[peripheral]/Ncoll[i]
-  // hunfolded indices 1..nCentBins correspond to cent0..cent_{nCentBins-1}.
   TH1D* h_rcp[nCentBins - 1] = {nullptr};
   for (int ic = 0; ic < nCentBins - 1; ++ic) {
     h_rcp[ic] = static_cast<TH1D*>(hunfolded[ic + 1]->Clone(Form("h_rcp_%d", ic)));

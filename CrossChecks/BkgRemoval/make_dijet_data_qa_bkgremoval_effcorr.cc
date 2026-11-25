@@ -31,10 +31,6 @@ static const char* eff_suffix_br(const int isel)
   return (isel == 0) ? "" : Form("_cent%d", isel - 1);
 }
 
-// Returns the centrality row index used by the window-method purity grid for a
-// given selection index in this macro: isel=0 -> inclusive ("all", row 4),
-// isel=1..4 -> cent0..cent3 (rows 0..3). This matches the convention in
-// make_bkgremoved_input.cc.
 static int bkg_cent_row_for(const int isel)
 {
   if (isel == 0) return 4;          // all
@@ -66,8 +62,6 @@ static void multiply_by_purity_br(TH1D* h, TH1D* hpurity)
   }
 }
 
-// Apply the window-method (subtrac) purity row as a multiplicative bkg-removal
-// factor, using the same pt-binning mapping as make_bkgremoved_input.cc.
 static void multiply_by_bkgremoval_br(TH1D* h,
                                       const std::vector<double>& pur_row,
                                       const std::vector<double>& pur_err_row)
@@ -243,7 +237,6 @@ void make_dijet_data_qa_bkgremoval_effcorr()
 {
   gStyle->SetOptStat(0);
 
-  // ---- Load window-method (subtrac) purity grid from BkgPurity ----
   const char* pur_path = "../../BkgPurity/bkgpurity_fit_isMB0.root";
   TFile* fpur = TFile::Open(pur_path, "READ");
   if (!fpur || fpur->IsZombie()) {
@@ -256,7 +249,6 @@ void make_dijet_data_qa_bkgremoval_effcorr()
     return;
   }
 
-  // icent: 0..3 = cent0..cent3, 4 = inclusive (all). ipt: 0..n_pt-1.
   const int n_cent = nCentBins + 1;
   const int n_pt   = n_ptbinjet_jettrig_calib;
   std::vector<std::vector<double>> br_purity    (n_cent, std::vector<double>(n_pt, 1.0));
@@ -264,7 +256,7 @@ void make_dijet_data_qa_bkgremoval_effcorr()
 
   {
     int   ipt = 0, icent = 0, ok = 0;
-    float pt_lo = 0.f, pt_hi = 0.f, pur = 0.f, pur_err = 0.f;
+    float pt_lo = 0., pt_hi = 0., pur = 0., pur_err = 0.;
     tw->SetBranchAddress("ipt",        &ipt);
     tw->SetBranchAddress("icent",      &icent);
     tw->SetBranchAddress("pt_lo",      &pt_lo);
@@ -282,7 +274,6 @@ void make_dijet_data_qa_bkgremoval_effcorr()
     }
   }
 
-  // ---- Open efficiency file (shared by both dijet selections) ----
   TFile* feff = TFile::Open("../../Corrections/comparison_dijet_eff.root", "READ");
   if (!feff || feff->IsZombie()) {
     std::cerr << "make_dijet_data_qa_bkgremoval_effcorr: failed to open ../../Corrections/comparison_dijet_eff.root" << std::endl;
@@ -335,10 +326,6 @@ void make_dijet_data_qa_bkgremoval_effcorr()
       hpur_br_corr[dijet][isel]->SetDirectory(nullptr);
       multiply_by_purity_br(hpur_br_corr[dijet][isel], hpurity);
 
-      // Step 2: multiply by window-method bkg-removal purity row.
-      // Only the no-dijet (dijet==0) leg gets bkg removal; the dijet leg is
-      // left unchanged (matches the nominal pipeline where make_bkgremoved_input.cc
-      // only produces a bkg-removed dijet0 file).
       if (dijet == 0) {
         const int ic_row = bkg_cent_row_for(isel);
         multiply_by_bkgremoval_br(hpur_br_corr[dijet][isel],

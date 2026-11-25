@@ -26,13 +26,12 @@ namespace
    const char* kHanpujDir = "/sphenix/user/hanpuj/Dataset/Data";
    const char* kPpOldDir  = "/sphenix/user/jpark4/Analysis/Oxygen/sPHENIX-OxygenAnalysis/TTrees/Data/ppData";
 
-   constexpr float kVzCut     = 60.0f;
-   constexpr float kJetEtaCut = 0.7f;
-   constexpr float kPtLo      = 19.0f;
-   constexpr float kPtHi      = 70.0f;
+   constexpr float kVzCut     = 60.0;
+   constexpr float kJetEtaCut = 0.7;
+   constexpr float kPtLo      = 19.0;
+   constexpr float kPtHi      = 70.0;
    constexpr int   kMinRun    = 51093;
 
-   // ---- Apply main skim cuts to one hanpuj run file, return jet count in [19,70]
    long long count_main(int run)
    {
       TString path = Form("%s/output_data_%d.root", kHanpujDir, run);
@@ -94,7 +93,7 @@ namespace
          }
          if (leadidx < 0 || subidx < 0) continue;
          float xj = energy->at(subidx) / energy->at(leadidx);
-         if (xj < 0.3f) continue;
+         if (xj < 0.3) continue;
          float dphi = std::fabs(phi->at(leadidx) - phi->at(subidx));
          if (dphi > M_PI)  dphi = 2*M_PI - dphi;
          if (dphi < -M_PI) dphi = 2*M_PI + dphi;
@@ -118,7 +117,6 @@ namespace
       return n_jets;
    }
 
-   // ---- Count jets in pp-old chain for a run, |vz|<60, |eta|<0.7, pt in [19,70]
    long long count_ppold(int run)
    {
       TChain* c = new TChain("towerntup");
@@ -156,7 +154,6 @@ namespace
       return n_jets;
    }
 
-   // ---- Gather all runs >= kMinRun present in hanpuj
    vector<int> collect_runs()
    {
       set<int> runs;
